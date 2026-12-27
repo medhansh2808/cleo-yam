@@ -1,0 +1,8 @@
+mujoco==3.17.0
+numpy>=2,<3
+opencv-python-headless==4.11.0.86
+pyyaml>=6
+pyzmq>=25
+pytest>=8
+ruff>=0.15
+pyrealsense2==2.58.3.10794

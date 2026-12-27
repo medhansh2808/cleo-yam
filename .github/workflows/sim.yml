@@ -1,0 +1,29 @@
+name: Offline simulation
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  cpu:
+    runs-on: ubuntu-24.04
+    env:
+      MUJOCO_GL: osmesa
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install software OpenGL
+        run: |
+          sudo apt-get update
+          sudo apt-get install --yes libosmesa6 libgl1
+      - name: Install pinned dependencies
+        run: bash setup.sh
+      - name: Run checks
+        run: |
+          source activate.sh
+          ruff check .
+          ruff format --check .
+          python -m pytest tests -ra

@@ -1,0 +1,54 @@
+{
+  "spec": "yam.validation/v1",
+  "source": "synthetic",
+  "scene": "scene.json",
+  "initial_contacts": 8,
+  "max_initial_penetration_m": 1.0408340855860843e-17,
+  "views": {
+    "top": {
+      "used_for_geometry": true,
+      "valid_depth_pixels": 306057,
+      "input_valid_fraction": 0.7732556996855345,
+      "depth_support_iou": 0.9715910173139559,
+      "depth_mae_m": 0.0053136697970330715,
+      "depth_rmse_m": 0.04713320732116699,
+      "depth_bias_m": -0.0011043102713301778,
+      "depth_p95_m": 0.002586579415947199,
+      "rgb_mae_255": 18.6559633778826,
+      "edge_chamfer_px": 2.2068405151367188,
+      "object_union_pixels": 2175,
+      "object_iou": 0.9108045977011494,
+      "object_depth_mae_m": 0.002814714564010501
+    },
+    "left_wrist": {
+      "used_for_geometry": true,
+      "valid_depth_pixels": 404349,
+      "input_valid_fraction": 1.0,
+      "depth_support_iou": 0.9933888561320755,
+      "depth_mae_m": 0.00083622254896909,
+      "depth_rmse_m": 0.011834693141281605,
+      "depth_bias_m": 0.0004190494364593178,
+      "depth_p95_m": 0.0005603432655334473,
+      "rgb_mae_255": 28.11362519654088,
+      "edge_chamfer_px": 2.2046687602996826,
+      "object_union_pixels": 19041,
+      "object_iou": 0.9701696339477969,
+      "object_depth_mae_m": 0.0008652808610349894
+    },
+    "right_wrist": {
+      "used_for_geometry": false,
+      "valid_depth_pixels": 402702,
+      "input_valid_fraction": 1.0,
+      "depth_support_iou": 0.989342570754717,
+      "depth_mae_m": 0.001274570939131081,
+      "depth_rmse_m": 0.013820415362715721,
+      "depth_bias_m": 0.0004222166317049414,
+      "depth_p95_m": 0.0008625686168670654,
+      "rgb_mae_255": 29.01621462264151,
+      "edge_chamfer_px": 1.8961527347564697,
+      "object_union_pixels": 21941,
+      "object_iou": 0.92876350211932,
+      "object_depth_mae_m": 0.003509859088808298
+    }
+  }
+}
