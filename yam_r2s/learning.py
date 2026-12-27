@@ -59,13 +59,44 @@ def rollout(env: Env, teacher: Teacher, steps: int, roles=(), substeps=25):
     )
 
 
-def save_demo(folder: Path, roll: dict, scene: str, teacher: str, split: str):
+def correction_rollout(
+    env: Env,
+    student: Policy,
+    teacher: Teacher,
+    needs_help: Callable[[dict], bool],
+    steps: int,
+    roles=(),
+    substeps=25,
+):
+    """Let the teacher finish a student episode from the first flagged simulator state."""
+    active = []
+    takeover = False
+    student_act = policy_teacher(student)
+
+    def act(obs):
+        # A separate snapshot keeps the detector from modifying either actor's input.
+        nonlocal takeover
+        takeover = takeover or bool(needs_help(env.observe()))
+        active.append(takeover)
+        return teacher(obs) if takeover else student_act(obs)
+
+    result = rollout(env, act, steps, roles, substeps)
+    return {**result, "teacher_active": np.asarray(active)}
+
+
+def save_demo(
+    folder: Path, roll: dict, scene: str, teacher: str, split: str, *, student: str | None = None
+):
+    correction = "teacher_active" in roll
+    if correction != bool(student):
+        raise ValueError("Provide a student name only for correction rollouts")
     folder.mkdir(parents=True, exist_ok=False)
     np.savez_compressed(folder / "trajectory.npz", **roll)
     write_json(
         folder / "demo.json",
         dict(
-            spec="yam.demo/v1",
+            spec="yam.correction/v1" if correction else "yam.demo/v1",
+            **({"student": student} if correction else {}),
             source="simulation",
             scene=scene,
             teacher=teacher,
@@ -76,14 +107,25 @@ def save_demo(folder: Path, roll: dict, scene: str, teacher: str, split: str):
     )
 
 
-def transitions(folder: Path):
-    """Policy-visible (observation, action, next observation) in KARMA dataset convention."""
+def transitions(folder: Path, *, teacher_only: bool = False):
+    """Yield KARMA transitions, optionally skipping student actions in correction episodes."""
     meta = json.loads((folder / "demo.json").read_text())
-    if meta["spec"] != "yam.demo/v1":
+    if meta["spec"] not in ("yam.demo/v1", "yam.correction/v1"):
         raise ValueError("Unsupported demonstration")
     with np.load(folder / "trajectory.npz", allow_pickle=False) as data:
         arrays = dict(data)
     n = meta["steps"]
+    active = np.ones(n, dtype=bool)
+    if meta["spec"] == "yam.correction/v1":
+        active = arrays.pop("teacher_active", None)
+        if (
+            active is None
+            or active.dtype != np.bool_
+            or active.shape != (n,)
+            or np.any(active[:-1] & ~active[1:])
+            or not meta.get("student")
+        ):
+            raise ValueError("Invalid teacher takeover record")
     if (
         len(arrays["action"]) != n
         or any(len(v) != n + 1 for k, v in arrays.items() if k != "action")
@@ -102,6 +144,8 @@ def transitions(folder: Path):
         return dict(time_s=arrays["time_s"][i], state=dataset(arrays["q"][i]), **images)
 
     for i in range(n):
+        if teacher_only and not active[i]:
+            continue
         yield obs(i), dataset(arrays["action"][i]), obs(i + 1)
 
 

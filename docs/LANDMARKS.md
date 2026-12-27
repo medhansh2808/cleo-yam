@@ -1,0 +1,16 @@
+# Optional marker-free calibration experiment
+
+ChArUco remains the workcell calibration method in Cléo-YAM. This note records an alternative for comparison only. The experiment would use the same reconstruction and evaluation code after fitting the cameras.
+
+We reviewed the SpongeRL fork at [f9ebb3d](https://github.com/Dimios45/ora-rl/tree/f9ebb3dd7645fe109f034e9c8078a1756085800b). Its documented SpongeBench policy inputs are three RGB views and joint and gripper feedback. Its setup uses factory intrinsics, measured layout dimensions, and calibration against visible scene features. The workcell fit uses manually annotated box corners, arm landmarks and gripper tips with CAD priors and measured joint state. There is also a tape reference in the overhead fit. This calibration path works without ArUco tags and uses manual measurements and correspondences. [Camera and benchmark specification](https://github.com/Dimios45/ora-rl/blob/f9ebb3dd7645fe109f034e9c8078a1756085800b/docs/spongebench/README.md#calibration-and-limitations) · [Landmark fit](https://github.com/Dimios45/ora-rl/blob/f9ebb3dd7645fe109f034e9c8078a1756085800b/scripts/real2sim/fit_trials.py#L113-L195)
+
+| ORA-RL method | Possible YAM experiment |
+| --- | --- |
+| **Factory intrinsics and known scene geometry.** Their renderer matches the real camera crop and resize. They measure the table and objects and use a pinned I2RT model. | Record our stream profiles, intrinsics, depth scale, base spacing and start pose. Keep a scene config for dimensions, masses and surveyed landmarks. Apply the same camera preprocessing to the training and deployment streams. Derive new intrinsics when an image is cropped or resized. |
+| **Extrinsic fit from landmarks.** They fit camera corrections and effective arm spacing using natural corners and robot features, then use frozen extrinsics on later captures. | Fit overhead extrinsics from measured 3D table and prop landmarks. For the wrists, reuse our YAM FK and the reprojection solver over multiple stationary joint poses. Survey the bases first and treat the measurements as priors. Report per-camera fit and held-out errors, plus physical consistency. |
+
+## Proposed measurement design
+
+Use the same downstream `yam.calibration/v1` representation for either measurement method. For the top camera, collect features with known world coordinates. For the wrists, save the corresponding pixels and six arm angles per stop, and use the rigid chain `T_world_base @ FK(q) @ T_gripper_camera`. Start with bases fixed to their independent survey. Compare a bounded base-refinement model if the held-out views justify it. A planar table observed at one wrist pose cannot determine both an unknown base and an unknown mount. Record the fitted parameter bounds, rank checks, reprojection errors and known distances in a report.
+
+The first landmark fixture should project the corners of a measured box and table into all three cameras with the synthetic intrinsics. Include multiple wrist poses and hold out complete poses. Feed the resulting calibration through the existing scene builder and compare a withheld camera's silhouette and metric depth. That gives the development loop a measured baseline before anyone labels a real frame.

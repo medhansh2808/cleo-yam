@@ -1,16 +1,21 @@
-# Bimanual YAM Real2Sim2Real
+# Cléo-YAM
 
-A research workcell for two six-axis YAM v1 arms with linear_4310 grippers, an overhead camera and two wrist cameras. The current milestone covers rigid RGB-D reconstruction, quantitative alignment and contact-based manipulation in MuJoCo. The lab capture tool opens cameras and can read an existing KARMA state stream.
+An independent Real2Sim2Real research project for two I2RT YAM arms. The goal is to develop a manipulation skill from a real scene and a task description, without human demonstrations of that task.
 
-- [Roadmap and ORA-RL adaptation](docs/ROADMAP.md)
-- [Lab capture commands](LAB.md)
-- [Reproducible synthetic evidence](docs/evidence/README.md)
+- **[Cléo](https://cleo.blog/)** guides how we develop skills. An agent builds and tests a teacher in simulation. A student learns from the teacher's demonstrations using camera images and robot state. When the student fails, the teacher can take over in simulation and supply corrections.
+- **[InSpatio-R2S2R](https://github.com/inspatio/InSpatio-R2S2R)** supplies calibration and silhouette tools. We adapt the reconstruction, demonstration and evaluation workflow to YAM hardware, MuJoCo and KARMA.
+
+**What runs today** — RGB-D reconstruction of tabletop boxes, calibrated camera rendering, alignment metrics, bimanual contact simulation, demonstration recording and teacher takeover. The offline tests use synthetic scenes and scripted controllers. Agent-driven teacher development, student training and real-world transfer are future work. There are no measured hardware results yet.
+
+[Development roadmap](docs/ROADMAP.md) · [Lab capture commands](LAB.md) · [Synthetic evidence](docs/evidence/README.md)
 
 ## Setup
 
-Run from this repository's root on Linux x86-64 with Bash, `uv` and a working OpenGL backend. Setup fetches the pinned KARMA, I2RT and InSpatio checkouts under `.deps/` and installs the tested Python 3.12 environment. It uses their source trees directly.
+Start in the parent directory for a new clone, or skip the first two commands in an existing checkout. Use Linux x86-64 with Bash, `uv` and a working OpenGL backend. Setup fetches the pinned KARMA, I2RT and InSpatio checkouts under `.deps/` and installs the tested Python 3.12 environment. It uses their source trees directly.
 
 ```bash
+git clone https://github.com/medhansh2808/cleo-yam.git
+cd cleo-yam
 bash setup.sh
 source activate.sh
 python -m pytest tests -ra
@@ -99,3 +104,15 @@ PY
 ```
 
 A `Teacher` callable may use privileged state. `policy_teacher` exposes only native q and requested images to a policy. Demos contain T+1 observations, T actions and timestamps. `transitions` excludes privileged state and flattens state/actions into KARMA dataset order (0 open). Keep related scenes, objects and placements together when assigning splits. Rendering creates a new context per view and rollout arrays live in RAM. This is a small-scale evaluation interface. It supplies no training job, generated task policy, success oracle or deployment path.
+
+### Teacher corrections in simulation
+
+Run the [two-block handoff test](tests/test_station.py) after setup.
+
+```bash
+python -m pytest tests/test_station.py::test_teacher_rescues_stalled_student -q
+```
+
+In [`correction_rollout`](yam_r2s/learning.py), the student receives joint state and requested camera arrays. A task-specific detector reads the simulator state. Once it flags a failure, the teacher acts from that same state through the end of the episode. Physics continues uninterrupted. In the test, both blocks remain on the table until the teacher intervenes at 0.30 s. The test checks both objects rise by more than 35 mm and settle after release.
+
+Save a mixed episode with `save_demo(..., student="student_id")`. Its `yam.correction/v1` manifest names both actors, and `teacher_active` records which actions the teacher executed. Use `transitions(folder)` for the full trace and `transitions(folder, teacher_only=True)` for correction examples. A mixed episode with no takeover contributes zero correction examples. A teacher action alone does not establish task success.

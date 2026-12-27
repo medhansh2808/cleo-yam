@@ -3,7 +3,14 @@ import pytest
 from r2s2r.real2sim.calibration.extrinsics import make_pose
 
 from yam_r2s.fixtures import truth
-from yam_r2s.learning import policy_teacher, rollout, save_demo, tracking_error, transitions
+from yam_r2s.learning import (
+    correction_rollout,
+    policy_teacher,
+    rollout,
+    save_demo,
+    tracking_error,
+    transitions,
+)
 from yam_r2s.recording import SIDES
 from yam_r2s.station import Chain, Env, Physics, scene_xml
 
@@ -13,7 +20,8 @@ def cal():
     return truth(Chain())
 
 
-def test_contact_lift_and_release(cal):
+@pytest.fixture
+def blocks(cal):
     # Synthetic initial conditions only. The fingers and boxes start apart.
     q = np.tile([0, 1.4, 0.8, -0.98, 0, 0, 0.95], (2, 1))
     table = dict(
@@ -29,7 +37,12 @@ def test_contact_lift_and_release(cal):
         )
         for s in SIDES
     ]
-    env = Env(scene_xml(cal, table, boxes), q)
+    return Env(scene_xml(cal, table, boxes), q)
+
+
+def test_contact_lift_and_release(blocks):
+    env = blocks
+    q = env.initial.copy()
     m, d = env.model, env.data
     assert (m.nu, m.neq, m.nq) == (14, 2, 30)
     assert d.ncon == 0
@@ -86,3 +99,42 @@ def test_rollout_and_identification(cal, tmp_path):
     bad = tracking_error(factory, Physics(gain_scale=0.5), demo)
     assert good["joint_rmse_rad"].max() < 1e-10
     assert bad["joint_rmse_rad"][0, 0] > 0.001
+
+
+def test_teacher_rescues_stalled_student(blocks, tmp_path):
+    # A student holding its initial target leaves both objects resting on the table.
+    def student(q, images):
+        assert q.shape == (2, 7) and not images
+        return blocks.initial.copy()
+
+    def stalled(obs):
+        return obs["time_s"] >= 0.299 and np.all(obs["objects"][:, 2] < 0.03)
+
+    def teacher(obs):
+        assert obs["objects"].shape == (2, 7)
+        target = blocks.initial.copy()
+        tick = round(obs["time_s"] / 0.05)
+        target[:, 6] = 0 if tick < 26 else 0.95
+        target[:, 2] += 0.02 * np.clip(tick - 15, 0, 10)
+        return target
+
+    run = correction_rollout(blocks, student, teacher, stalled, steps=42)
+    np.testing.assert_array_equal(run["teacher_active"], np.arange(42) >= 6)
+    heights = run["objects"][:, :, 2]
+    assert np.all(heights[26] > heights[6] + 0.035)
+    np.testing.assert_allclose(heights[-1], 0.0285, atol=0.001)
+
+    folder = tmp_path / "rescue"
+    save_demo(folder, run, "blocks", "lift_release", "test", student="hold")
+    assert len(list(transitions(folder))) == 42
+    corrections = list(transitions(folder, teacher_only=True))
+    assert len(corrections) == 36
+    first, action, after = corrections[0]
+    assert set(first) == {"state", "time_s"}
+    assert first["time_s"] == pytest.approx(0.30)
+    assert after["time_s"] == pytest.approx(0.35)
+    np.testing.assert_allclose(action[[6, 13]], 1.0)
+
+    clean = correction_rollout(blocks, student, teacher, lambda obs: False, steps=2)
+    save_demo(tmp_path / "clean", clean, "blocks", "lift_release", "test", student="hold")
+    assert not list(transitions(tmp_path / "clean", teacher_only=True))
