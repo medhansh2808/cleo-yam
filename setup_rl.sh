@@ -13,14 +13,24 @@ if ! command -v uv >/dev/null; then
   .cache/bootstrap/bin/python -m pip install uv
   export PATH="$PWD/.cache/bootstrap/bin:$PATH"
 fi
+export UV_HTTP_TIMEOUT="${UV_HTTP_TIMEOUT:-300}"
+export UV_HTTP_RETRIES="${UV_HTTP_RETRIES:-5}"
 bash setup.sh
-uv pip install --python .venv/bin/python \
-  --index-url "https://download.pytorch.org/whl/$backend" "torch==2.8.0+$backend"
+if [[ "$backend" == cu128 ]]; then
+  # The Linux x86_64 PyPI wheel pins CUDA 12.8 libraries. Fetch those from
+  # PyPI too, avoiding the PyTorch index's redirects to pypi.nvidia.com.
+  uv pip install --python .venv/bin/python --index-url https://pypi.org/simple "torch==2.8.0"
+else
+  uv pip install --python .venv/bin/python \
+    --index-url https://download.pytorch.org/whl/cpu "torch==2.8.0+cpu"
+fi
 .venv/bin/python - "$backend" <<'PY'
 import sys
 import torch
 print("PyTorch", torch.__version__)
 if sys.argv[1] == "cu128":
+    if torch.version.cuda != "12.8":
+        raise SystemExit(f"Expected CUDA 12.8 PyTorch, got {torch.version.cuda}")
     if not torch.cuda.is_available():
         raise SystemExit("CUDA unavailable. Check nvidia-smi and CUDA_VISIBLE_DEVICES.")
     print("CUDA device", torch.cuda.get_device_name(0))
