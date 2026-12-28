@@ -1,0 +1,72 @@
+"""Persistent, simulation-only MuJoCo workers. The parent owns the policy and CUDA."""
+
+import multiprocessing as mp
+import traceback
+from contextlib import contextmanager
+
+from .packing import Packing
+
+
+def _worker(conn, layout):
+    try:
+        task = Packing(layout)
+        while True:
+            request = conn.recv()
+            if request is None:
+                break
+            op, x = request
+            if op == "reset":
+                result = task.reset(*x)
+            elif op == "step":
+                result = task.step(x)
+            else:
+                raise ValueError(f"Unknown worker operation {op}")
+            conn.send((True, result))
+    except (EOFError, BrokenPipeError):
+        pass
+    except Exception:
+        conn.send((False, traceback.format_exc()))
+    finally:
+        conn.close()
+
+
+@contextmanager
+def workers(layout, count):
+    ctx = mp.get_context("spawn")
+    processes = []
+    pipes = []
+
+    def exchange(indices, op, items):
+        for i, x in zip(indices, items, strict=True):
+            pipes[i].send((op, x))
+        results = []
+        for i in indices:
+            if not pipes[i].poll(180):
+                raise TimeoutError(f"MuJoCo worker {i} timed out")
+            ok, result = pipes[i].recv()
+            if not ok:
+                raise RuntimeError(result)
+            results.append(result)
+        return results
+
+    try:
+        for _ in range(count):
+            parent, child = ctx.Pipe()
+            p = ctx.Process(target=_worker, args=(child, layout), daemon=True)
+            p.start()
+            child.close()
+            pipes.append(parent)
+            processes.append(p)
+        yield exchange
+    finally:
+        for conn in pipes:
+            try:
+                conn.send(None)
+            except (BrokenPipeError, OSError):
+                pass
+            conn.close()
+        for proc in processes:
+            proc.join(timeout=3)
+            if proc.is_alive():
+                proc.terminate()
+                proc.join()

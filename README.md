@@ -5,9 +5,9 @@ An independent Real2Sim2Real research project for two I2RT YAM arms. The goal is
 - **[Cléo](https://cleo.blog/)** guides how we develop skills. An agent builds and tests a teacher in simulation. A student learns from the teacher's demonstrations using camera images and robot state. When the student fails, the teacher can take over in simulation and supply corrections.
 - **[InSpatio-R2S2R](https://github.com/inspatio/InSpatio-R2S2R)** supplies calibration and silhouette tools. We adapt the reconstruction, demonstration and evaluation workflow to YAM hardware, MuJoCo and KARMA.
 
-**What runs today** — RGB-D reconstruction of tabletop boxes, calibrated camera rendering, alignment metrics, bimanual contact simulation, demonstration recording and teacher takeover. The offline tests use synthetic fixtures, a layout fitted to lab RGB-D captures and scripted controllers. Agent-driven teacher development, student training and real-world transfer are future work. The lab fit measures image alignment. Physical manipulation remains untested.
+**What runs today** — RGB-D reconstruction of tabletop boxes, calibrated camera rendering, alignment metrics, bimanual contact simulation, demonstration recording, teacher takeover and a simulation-only PPO packing teacher. The offline tests use synthetic fixtures, a layout fitted to lab RGB-D captures and scripted controllers. Automated agent iteration, vision student training and real-world transfer are future work. The lab fit measures image alignment. Physical manipulation remains untested.
 
-[Four-bottle digital twin](docs/BOTTLES.md) · [Development roadmap](docs/ROADMAP.md) · [Lab capture commands](LAB.md) · [Synthetic evidence](docs/evidence/README.md)
+[Train the PPO teacher](docs/PPO.md) · [Four-bottle digital twin](docs/BOTTLES.md) · [Development roadmap](docs/ROADMAP.md) · [Lab capture commands](LAB.md) · [Synthetic evidence](docs/evidence/README.md)
 
 ## Setup
 
@@ -103,7 +103,7 @@ print(obs["time_s"], action, next_obs["time_s"])
 PY
 ```
 
-A `Teacher` callable may use privileged state. `policy_teacher` exposes only native q and requested images to a policy. Demos contain T+1 observations, T actions and timestamps. `transitions` excludes privileged state and flattens state/actions into KARMA dataset order (0 open). Keep related scenes, objects and placements together when assigning splits. Rendering creates a new context per view and rollout arrays live in RAM. This is a small-scale evaluation interface. It supplies no training job, generated task policy, success oracle or deployment path.
+A `Teacher` callable may use privileged state. `policy_teacher` exposes only native q and requested images to a policy. Demos contain T+1 observations, T actions and timestamps. `transitions` excludes privileged state and flattens state/actions into KARMA dataset order (0 open). Keep related scenes, objects and placements together when assigning splits. Rendering creates a new context per view and rollout arrays live in RAM. This is a small-scale evaluation interface. The [PPO trainer](docs/PPO.md) uses a separate privileged observation and action space.
 
 ### Teacher corrections in simulation
 

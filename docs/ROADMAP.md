@@ -8,12 +8,12 @@ Our target is a pair of YAMs that can learn a task from a reconstructed workcell
 | --- | --- | --- |
 | Capture and fit the workcell | [Capture](../yam_r2s/capture.py) records aligned RealSense RGB-D and optional read-only KARMA state. [Calibration](../yam_r2s/calibration.py) uses InSpatio ChArUco and extrinsics with I2RT forward kinematics. | Synthetic board detections, held-out poses and software camera tests. [Physical capture](../LAB.md) is still needed. |
 | Build and check the world | [Pipeline](../yam_r2s/pipeline.py) masks the robot, fits a plane and upright boxes, generates MJCF and compares camera views. [Station](../yam_r2s/station.py) simulates contacts with free objects. | [Synthetic evidence](evidence/README.md) includes a camera withheld from reconstruction. Mass, grip and tracking are unmeasured. |
-| Generate demonstrations | [Learning interfaces](../yam_r2s/learning.py) separate privileged teacher inputs from student sensors. They save native actions and expose KARMA-ordered transitions. | Local NPZ and JSON artifacts. No LeRobot exporter or trained model yet. |
+| Generate demonstrations | [Learning interfaces](../yam_r2s/learning.py) separate privileged teacher inputs from student sensors. They save native actions and expose KARMA-ordered transitions. | Local NPZ and JSON artifacts. No LeRobot exporter or trained vision student yet. |
 | Collect corrections | A detector can hand a student rollout to the teacher at the current simulated state. The reader can isolate teacher actions. | [Two-arm regression](../tests/test_station.py) uses a scripted hold and recovery. It tests the mechanism only. |
 
 ## Current task — two bottles out of four
 
-The [bottle scene](BOTTLES.md) adds an initial marker-free RGB-D fit, a free carton and a configurable two-target scorer. The next agent experiment is to develop a privileged teacher for this scene, then collect demonstrations for the student. Keep success evaluation independent of generated reward code.
+The [bottle scene](BOTTLES.md) adds an initial marker-free RGB-D fit, a free carton and a configurable two-target scorer. The [PPO teacher](PPO.md) learns grasp and placement parameters for the maroon and orange bottles. Next, test changes in dynamics and starting configurations, then collect camera demonstrations for the student. Keep success evaluation independent of generated reward code.
 
 ## Simpler block regression experiments
 
@@ -35,4 +35,4 @@ Replay recorded joint targets and timestamps with `tracking_error`. Estimate gai
 - **Simulation loop.** Identify student failures on development layouts. Collect teacher recoveries with `correction_rollout`, score them and add accepted teacher transitions to the training set. Retrain and compare on frozen evaluation layouts. Keep assisted scores separate from unassisted student scores.
 - **Real loop, after separate authorization.** Start with recorded observations and shadow predictions. Check timing, units, bounds and stale inputs before supervised evaluation through KARMA. Compare expected and observed trajectories, reconstruct failure cases, revise the simulator and repeat the simulation loop. Report known layouts, changed lighting and unseen objects separately, including interventions.
 
-No training or robot command path is invoked by this repository's setup, tests or reconstruction commands.
+The optional PyTorch regression test runs two short CPU updates. Setup and reconstruction do not train. No robot commands are sent.

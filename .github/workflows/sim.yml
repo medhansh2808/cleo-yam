@@ -20,7 +20,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install --yes libosmesa6 libgl1
       - name: Install pinned dependencies
-        run: bash setup.sh
+        run: bash setup_rl.sh cpu
       - name: Run checks
         run: |
           source activate.sh

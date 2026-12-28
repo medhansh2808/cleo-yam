@@ -53,7 +53,7 @@ These are priors for this workcell. Object masses, fill levels, inertia, frictio
 
 ## Interface for the Cléo development loop
 
-The [Cléo](https://cleo.blog/) development agent can inspect world state and revise a teacher against a fixed scorer. A student receives camera arrays and robot state through the [policy boundary](../yam_r2s/learning.py). Keep privileged geometry and scores out of student observations. The current implementation supplies a world and evaluator. Autonomous training, demonstration collection at scale and transfer remain future work.
+The [Cléo](https://cleo.blog/) development agent can inspect world state and revise a teacher against a fixed scorer. A student receives camera arrays and robot state through the [policy boundary](../yam_r2s/learning.py). Keep privileged geometry and scores out of student observations. The [PPO trainer](PPO.md) optimizes a privileged teacher for this scene. Automated agent iteration, demonstration collection at scale and transfer remain future work.
 
 ```python
 import json

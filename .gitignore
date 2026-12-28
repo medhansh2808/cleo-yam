@@ -17,4 +17,5 @@ __pycache__/
 *.mcap
 *.npz
 *.mp4
+!docs/evidence/packing.mp4
 MUJOCO_LOG.TXT
