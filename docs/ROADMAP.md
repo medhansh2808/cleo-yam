@@ -11,7 +11,11 @@ Our target is a pair of YAMs that can learn a task from a reconstructed workcell
 | Generate demonstrations | [Learning interfaces](../yam_r2s/learning.py) separate privileged teacher inputs from student sensors. They save native actions and expose KARMA-ordered transitions. | Local NPZ and JSON artifacts. No LeRobot exporter or trained model yet. |
 | Collect corrections | A detector can hand a student rollout to the teacher at the current simulated state. The reader can isolate teacher actions. | [Two-arm regression](../tests/test_station.py) uses a scripted hold and recovery. It tests the mechanism only. |
 
-## Next experiment on a laptop
+## Current task — two bottles out of four
+
+The [bottle scene](BOTTLES.md) adds an initial marker-free RGB-D fit, a free carton and a configurable two-target scorer. The next agent experiment is to develop a privileged teacher for this scene, then collect demonstrations for the student. Keep success evaluation independent of generated reward code.
+
+## Simpler block regression experiments
 
 1. **Define the task and scorer.** Place one free block per arm in separate target regions. Begin with individual arms, then run both. Freeze start poses, goals, timeout, settling interval and evaluation seeds. Require release, stable placement and no support from a gripper. Save drops, timeouts, collisions and partial successes.
 2. **Develop the privileged teacher.** Give a coding agent simulator observations, per-attempt traces and the scorer. Let it revise approach, grasp, lift, transport and release using object and TCP poses. Keep the physics, scoring code and evaluation starts fixed. Inspect failed seeds and rerun the regression set after every revision. Measure per-arm and joint success on unseen starts.

@@ -1,0 +1,24 @@
+{
+  "initial_contacts": 0,
+  "drift_xy_m_2s": [
+    1.003983796273695e-08,
+    1.3529485618176224e-08,
+    3.917587081764042e-11,
+    5.308719302182296e-09,
+    1.1607266822799369e-11
+  ],
+  "settled_contacts": 20,
+  "max_penetration_m": 7.759288840239486e-06,
+  "fit": {
+    "source": "overhead fit frame, not held out",
+    "bottle_iou": 0.7798593957818735,
+    "per_bottle_iou": {
+      "mixed": 0.7660236465463597,
+      "maroon": 0.8413574448097698,
+      "orange": 0.7243262081784386,
+      "guava": 0.7846681922196796
+    },
+    "overlap_pixels": 20522,
+    "overlap_depth_mae_m": 0.013557123951613903
+  }
+}

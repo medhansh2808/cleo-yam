@@ -5,9 +5,9 @@ An independent Real2Sim2Real research project for two I2RT YAM arms. The goal is
 - **[Cléo](https://cleo.blog/)** guides how we develop skills. An agent builds and tests a teacher in simulation. A student learns from the teacher's demonstrations using camera images and robot state. When the student fails, the teacher can take over in simulation and supply corrections.
 - **[InSpatio-R2S2R](https://github.com/inspatio/InSpatio-R2S2R)** supplies calibration and silhouette tools. We adapt the reconstruction, demonstration and evaluation workflow to YAM hardware, MuJoCo and KARMA.
 
-**What runs today** — RGB-D reconstruction of tabletop boxes, calibrated camera rendering, alignment metrics, bimanual contact simulation, demonstration recording and teacher takeover. The offline tests use synthetic scenes and scripted controllers. Agent-driven teacher development, student training and real-world transfer are future work. There are no measured hardware results yet.
+**What runs today** — RGB-D reconstruction of tabletop boxes, calibrated camera rendering, alignment metrics, bimanual contact simulation, demonstration recording and teacher takeover. The offline tests use synthetic fixtures, a layout fitted to lab RGB-D captures and scripted controllers. Agent-driven teacher development, student training and real-world transfer are future work. The lab fit measures image alignment. Physical manipulation remains untested.
 
-[Development roadmap](docs/ROADMAP.md) · [Lab capture commands](LAB.md) · [Synthetic evidence](docs/evidence/README.md)
+[Four-bottle digital twin](docs/BOTTLES.md) · [Development roadmap](docs/ROADMAP.md) · [Lab capture commands](LAB.md) · [Synthetic evidence](docs/evidence/README.md)
 
 ## Setup
 
