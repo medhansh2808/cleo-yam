@@ -7,7 +7,7 @@ An independent Real2Sim2Real research project for two I2RT YAM arms. The goal is
 
 **What runs today** — RGB-D reconstruction of tabletop boxes, calibrated camera rendering, alignment metrics, bimanual contact simulation, demonstration recording, teacher takeover and a simulation-only PPO packing teacher. The offline tests use synthetic fixtures, a layout fitted to lab RGB-D captures and scripted controllers. Automated agent iteration, vision student training and real-world transfer are future work. The lab fit measures image alignment. Physical manipulation remains untested.
 
-[Train the PPO teacher](docs/PPO.md) · [Four-bottle digital twin](docs/BOTTLES.md) · [Development roadmap](docs/ROADMAP.md) · [Lab capture commands](LAB.md) · [Synthetic evidence](docs/evidence/README.md)
+[Train the vision student](docs/STUDENT.md) · [Train the PPO teacher](docs/PPO.md) · [Four-bottle digital twin](docs/BOTTLES.md) · [Development roadmap](docs/ROADMAP.md) · [Lab capture commands](LAB.md) · [Synthetic evidence](docs/evidence/README.md)
 
 ## Setup
 
