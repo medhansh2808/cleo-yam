@@ -2,6 +2,7 @@
 
 import argparse
 import json
+from contextlib import contextmanager
 from pathlib import Path
 
 import cv2
@@ -182,8 +183,28 @@ def train(data, out, device, epochs):
             temp.replace(out)
 
 
+@contextmanager
+def video_writer(path, camera, renderer, env, options):
+    if path is None:
+        yield lambda: None
+        return
+    writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), 20, (320, 240))
+    if not writer.isOpened():
+        writer.release()
+        raise OSError(f"Could not open {path}")
+
+    def frame():
+        renderer.update_scene(env.data, camera, scene_option=options)
+        writer.write(cv2.cvtColor(renderer.render(), cv2.COLOR_RGB2BGR))
+
+    try:
+        yield frame
+    finally:
+        writer.release()
+
+
 @torch.inference_mode()
-def evaluate(checkpoint, device, count):
+def evaluate(checkpoint, device, count, video_dir=None, videos=3, camera="top"):
     snapshot = torch.load(checkpoint, map_location="cpu", weights_only=True)
     model = Student().to(device)
     model.load_state_dict(snapshot["model"])
@@ -195,22 +216,28 @@ def evaluate(checkpoint, device, count):
     lo[:, 6] /= OPEN
     hi[:, 6] /= OPEN
     successes = 0
+    if video_dir is not None:
+        video_dir.mkdir(parents=True, exist_ok=False)
     with mj.Renderer(env.model, height=240, width=320) as renderer:
         for trial in range(count):
             task.reset((4 << 100) + trial, 0.012)
             goal = PairGoal(TARGETS)
             start = env.data.xpos[task.ids][[0, 3]].copy()
             lifted = np.zeros(2, dtype=bool)
-            for _ in range(HORIZON // CHUNK):
-                rgb = torch.from_numpy(pixels(renderer, env, options)[None]).to(device)
-                q = torch.from_numpy(state(env)[None]).to(device)
-                actions = model(rgb, q).cpu().numpy().reshape(CHUNK, 2, 7)
-                for action in actions:
-                    env.step(np.clip(action, lo, hi))
-                    lifted |= env.data.xpos[task.ids[1:3], 2] > 0.135
-                    result = goal.update(env)
-                if env.data.warning.number.any() or env.data.qpos[18::7].min() < -0.04:
-                    break
+            path = video_dir / f"trial-{trial:03d}.mp4" if video_dir and trial < videos else None
+            with video_writer(path, camera, renderer, env, options) as frame:
+                frame()
+                for _ in range(HORIZON // CHUNK):
+                    rgb = torch.from_numpy(pixels(renderer, env, options)[None]).to(device)
+                    q = torch.from_numpy(state(env)[None]).to(device)
+                    actions = model(rgb, q).cpu().numpy().reshape(CHUNK, 2, 7)
+                    for action in actions:
+                        env.step(np.clip(action, lo, hi))
+                        lifted |= env.data.xpos[task.ids[1:3], 2] > 0.135
+                        result = goal.update(env)
+                        frame()
+                    if env.data.warning.number.any() or env.data.qpos[18::7].min() < -0.04:
+                        break
             others = task.ids[0], task.ids[3]
             untouched = (np.linalg.norm(env.data.xpos[list(others)] - start, axis=1) <= 0.05).all()
             upright = (env.data.xmat[list(others), 8] >= 0.95).all()
@@ -223,6 +250,7 @@ def evaluate(checkpoint, device, count):
                         success=success,
                         lifted=lifted.tolist(),
                         placed=result["placed"],
+                        video=str(path) if path else None,
                     )
                 ),
                 flush=True,
@@ -245,6 +273,9 @@ def main():
     e = commands.add_parser("eval")
     e.add_argument("checkpoint", type=Path)
     e.add_argument("--episodes", type=int, default=30)
+    e.add_argument("--video-dir", type=Path)
+    e.add_argument("--videos", type=int, default=3)
+    e.add_argument("--camera", choices=CAMERAS, default="top")
     for cmd in (t, e):
         cmd.add_argument("--device", choices=("cpu", "cuda"), default="cuda")
     args = parser.parse_args()
@@ -253,7 +284,11 @@ def main():
     elif args.command == "train":
         train(args.data, args.out, args.device, args.epochs)
     else:
-        evaluate(args.checkpoint, args.device, args.episodes)
+        if args.episodes < 1 or args.videos < 0:
+            parser.error("Expected positive episodes and nonnegative videos")
+        evaluate(
+            args.checkpoint, args.device, args.episodes, args.video_dir, args.videos, args.camera
+        )
 
 
 if __name__ == "__main__":
