@@ -38,6 +38,10 @@ class Packing:
         self.domain = domain
         self.conditioned = conditioned
         self.case = None
+        yaw = layout["bin_yaw_rad"]
+        self.nominal_carton_rotation = np.array(
+            [[np.cos(yaw), -np.sin(yaw)], [np.sin(yaw), np.cos(yaw)]]
+        )
         self.env = Env(build_xml(layout), layout["q"])
         m = self.env.model
         self.bases = np.asarray(layout["base_xyz_m"])
@@ -159,9 +163,9 @@ class Packing:
                 touching.add(b if a == target else a)
         return set(self.tips[i]) <= touching
 
-    def _grasp(self, i, a):
+    def _grasp(self, i, a, xy=None):
         self.pick = a.copy()
-        x, y = self.env.data.xpos[self.ids[i + 1], :2]
+        x, y = self.env.data.xpos[self.ids[i + 1], :2] if xy is None else xy
         # PPO selects depth along approach, lateral error correction, height and grip.
         dx = 0.004 + 0.022 * a[0]
         dy = 0.012 * a[1]
@@ -185,11 +189,16 @@ class Packing:
         self.lifted[i] = bool(closed and self._pinched(i) and height > 0.135)
         return 0.25 * closed + float(self.lifted[i]) * (1.0 + 0.5 * max(0.0, body.xmat[8]))
 
-    def _transfer(self, i, a):
+    def _transfer(self, i, a, xy=None):
         # Predict a destination in the moving carton's coordinate frame.
         # No assigned slots. Overlapping choices can knock a previous placement out.
         carton = self.env.data.body("carton")
-        x, y = carton.xpos[:2] + carton.xmat.reshape(3, 3)[:2, :2] @ [0.105 * a[0], 0.067 * a[1]]
+        center, rotation = (
+            (carton.xpos[:2], carton.xmat.reshape(3, 3)[:2, :2])
+            if xy is None
+            else (xy, self.nominal_carton_rotation)
+        )
+        x, y = center + rotation @ [0.105 * a[0], 0.067 * a[1]]
         h = 0.163 + 0.018 * self.pick[2]
         jaw = self.q[i, 6]
         release = h + 0.023 + 0.021 * a[2]
@@ -211,7 +220,7 @@ class Packing:
         precision = max(0.0, 1.0 - np.linalg.norm(actual[:2] - slot) / 0.085)
         return 0.5 * carried + placed * (2.0 + 2.0 * precision)
 
-    def step(self, action):
+    def step(self, action, *, observed_xy=None):
         if self.done:
             raise RuntimeError("Reset after episode end")
         a = np.asarray(action, dtype=float)
@@ -220,7 +229,11 @@ class Packing:
         i = self.phase // 2
         failure = None
         try:
-            reward = self._transfer(i, a) if self.phase % 2 else self._grasp(i, a)
+            reward = (
+                self._transfer(i, a, observed_xy)
+                if self.phase % 2
+                else self._grasp(i, a, observed_xy)
+            )
         except _Failure as exc:
             failure = str(exc)
             reward = -1.0

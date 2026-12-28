@@ -32,3 +32,30 @@ The student sees no simulator object poses. Checkpoints require the same
 camera order, preprocessing, jaw convention and 20 Hz action timing. A real
 camera adapter, recording-based checks and deployment evaluation are future
 work.
+
+## RGB-guided student with motion primitives
+
+Use this entry point for the fixed four-bottle task when direct joint imitation
+misses grasps. The student re-observes the overhead RGB frame before each
+pick and transfer. It matches cap and carton-rim templates calibrated from
+the nominal simulated scene, projects those pixels to the known heights, and
+passes the estimated XY coordinates to the existing IK controller. Carton
+yaw is fixed to the fitted layout. The student fits per-phase motion parameters
+by taking the median of successful fixed-scene pack02 episodes. It uses
+simulator object poses only for the teacher and evaluator.
+
+```bash
+source activate.sh
+python -m yam_r2s.visual_packing distill runs/pack02/best.pt runs/student-vision/skill.json \
+  --device cuda --episodes 8
+python -m yam_r2s.visual_packing eval runs/student-vision/skill.json \
+  --episodes 30 --test-set 1 --video-dir runs/student-vision/videos
+```
+
+The CUDA option runs teacher inference and the median fit on the GPU.
+Rollouts and RGB template matching use CPU and MuJoCo rendering. Evaluation
+records the first three trials and verifies that replay reaches the same final
+configuration. It uses different layout seeds from distillation and preserves
+the original dimensions and palette. Template matching assumes calibrated
+camera geometry, known shapes and largely unchanged appearance. Real
+camera matching and hardware transfer have yet to be measured.
