@@ -5,6 +5,7 @@ import json
 import time
 from pathlib import Path
 
+from .domains import DOMAINS, EXTRA
 from .rollouts import workers
 
 
@@ -27,7 +28,18 @@ def parse_args():
     p.add_argument("--eval-episodes", type=int, default=12, help="Fixed validation layouts")
     p.add_argument("--episodes", type=int, default=100, help="Reserved test episodes")
     p.add_argument("--report", type=Path, help="New test JSON file")
+    p.add_argument(
+        "--domain", choices=DOMAINS, help="mixed trains replacements, wide and novel are test only"
+    )
+    p.add_argument("--init-from", type=Path, help="Initialize a new mixed run from a fixed teacher")
+    p.add_argument("--test-set", type=int, default=0, help="Independent evaluation seed block")
     a = p.parse_args()
+    if not 0 <= a.test_set < 2**40 or (a.test_set and not a.evaluate):
+        p.error("Use --test-set only with --evaluate and a nonnegative 40-bit integer")
+    if a.init_from and not (a.run and a.domain == "mixed"):
+        p.error("--init-from needs --run and --domain mixed")
+    if a.domain and (a.resume or (a.run and a.domain in ("wide", "novel"))):
+        p.error("Resume uses the saved domain. Wide and novel are evaluation only.")
     if (
         min(a.workers, a.batch, a.eval_every, a.eval_episodes, a.episodes) < 1
         or a.seed < 0
@@ -73,6 +85,7 @@ def main():
     else:
         config = dict(
             seed=args.seed,
+            domain=args.domain or "fixed",
             batch=args.batch,
             eval_every=args.eval_every,
             eval_episodes=args.eval_episodes,
@@ -82,7 +95,19 @@ def main():
         )
     seed = config["seed"]
     torch.manual_seed(seed)
-    model = Teacher().to(args.device)
+    conditioned = config.get("domain", "fixed") == "mixed"
+    domain = args.domain or config.get("domain", "fixed")
+    model = Teacher(conditioned).to(args.device)
+    if args.init_from:
+        parent = torch.load(args.init_from, map_location="cpu", weights_only=True)
+        if parent["spec"] != "cleo.ppo/v1" or parent["config"].get("domain", "fixed") != "fixed":
+            raise ValueError("Expected a fixed-domain PPO checkpoint")
+        params = parent["model"]
+        for key in ("actor.0.weight", "critic.0.weight"):
+            params[key] = torch.nn.functional.pad(params[key], (0, EXTRA))
+        model.load_state_dict(params)
+        config["initialized_from"] = str(args.init_from)
+    print("Environment", domain, "shape features", conditioned, flush=True)
     optimizer = torch.optim.Adam(
         [
             {"params": model.actor.parameters(), "lr": 0.0015},
@@ -144,13 +169,13 @@ def main():
             save("best", index)
             (run / "best_episodes.json").write_text(json.dumps(episodes, indent=2) + "\n")
 
-    with workers(config["layout"], args.workers) as exchange:
+    with workers(config["layout"], args.workers, domain, conditioned) as exchange:
         if args.evaluate:
             _, episodes = collect(
                 model,
                 exchange,
                 args.workers,
-                seeds(seed, 2, 0, args.episodes),
+                seeds(seed, 2, args.test_set, args.episodes),
                 config["jitter"],
                 deterministic=True,
             )
@@ -158,7 +183,17 @@ def main():
             print(json.dumps(summary, indent=2))
             if args.report:
                 with args.report.open("x") as f:
-                    json.dump(dict(update=completed, summary=summary, trials=episodes), f, indent=2)
+                    json.dump(
+                        dict(
+                            update=completed,
+                            domain=domain,
+                            test_set=args.test_set,
+                            summary=summary,
+                            trials=episodes,
+                        ),
+                        f,
+                        indent=2,
+                    )
             return
         if args.run:
             validate(exchange, 0)

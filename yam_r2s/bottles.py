@@ -69,8 +69,8 @@ def solid(body, name, kind, pos, mass, rgb, **attributes):
     )
 
 
-def bottle(root, body, name):
-    mass, parts, palette = PROFILES[name]
+def bottle(root, body, name, profiles):
+    mass, parts, palette = profiles[name]
     volumes = []
     start = 0
     for end, a, b, _ in parts:
@@ -128,7 +128,7 @@ def carton(body):
         )
 
 
-def build_xml(layout):
+def build_xml(layout, profiles=PROFILES, case=None):
     if layout["spec"] != "cleo.bottles/v1":
         raise ValueError("Unexpected layout")
     chain = Chain()
@@ -167,7 +167,10 @@ def build_xml(layout):
     for name, xy in zip(PROFILES, layout["bottle_xy_m"], strict=True):
         body = ET.SubElement(world, "body", name=name, pos=numbers([*xy, 0.0005]))
         ET.SubElement(body, "freejoint", name=name)
-        bottle(root, body, name)
+        bottle(root, body, name, profiles)
+        if case:
+            for geom in body.findall("geom"):
+                geom.set("friction", numbers([case["bottles"][name]["friction"], 0.003, 0.0001]))
     yaw = layout["bin_yaw_rad"] / 2
     body = ET.SubElement(
         world,
@@ -178,6 +181,9 @@ def build_xml(layout):
     )
     ET.SubElement(body, "freejoint", name="carton")
     carton(body)
+    if case:
+        for geom in body.findall("geom"):
+            geom.set("mass", str(float(geom.get("mass")) * case["carton_mass_kg"] / 0.140))
     return ET.tostring(root, encoding="unicode")
 
 
@@ -199,7 +205,7 @@ def score_frame(env, targets):
             if m.body(m.geom_bodyid[b]).name not in {*PROFILES, "carton", "world"}:
                 touching.add(name)
     placed = []
-    for name, (_, parts, _) in PROFILES.items():
+    for name, (_, parts, _) in getattr(env, "profiles", PROFILES).items():
         local = np.linalg.inv(box) @ body_pose(d, name)
         radius = max(max(a, b) for _, a, b, _ in parts) / 1000
         xy = local[:2, 3]

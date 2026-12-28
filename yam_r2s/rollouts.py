@@ -7,9 +7,9 @@ from contextlib import contextmanager
 from .packing import Packing
 
 
-def _worker(conn, layout):
+def _worker(conn, layout, domain, conditioned):
     try:
-        task = Packing(layout)
+        task = Packing(layout, domain, conditioned)
         while True:
             request = conn.recv()
             if request is None:
@@ -31,7 +31,7 @@ def _worker(conn, layout):
 
 
 @contextmanager
-def workers(layout, count):
+def workers(layout, count, domain="fixed", conditioned=False):
     ctx = mp.get_context("spawn")
     processes = []
     pipes = []
@@ -52,7 +52,7 @@ def workers(layout, count):
     try:
         for _ in range(count):
             parent, child = ctx.Pipe()
-            p = ctx.Process(target=_worker, args=(child, layout), daemon=True)
+            p = ctx.Process(target=_worker, args=(child, layout, domain, conditioned), daemon=True)
             p.start()
             child.close()
             pipes.append(parent)

@@ -64,3 +64,43 @@ python -m yam_r2s.train --device cpu --evaluate runs/reference/best.pt \
 ```
 
 The untrained mean policy lifted both targets in 8/8 validation episodes and completed 0/8 placements of the pair. After 288 training episodes, the selected update 12 completed 8/8 validation layouts and 100/100 reserved simulation layouts. The exploratory final training batch completed 15/24. These results cover small translations in a single reconstructed scene with privileged observations. They provide no evidence of camera-only performance, transfer, or robustness to different dynamics.
+
+## Replacement bottles and robustness tests
+
+Start a new run from an existing fixed-layout teacher. The old checkpoint remains intact. The new actor and critic append 12 privileged inputs for carton yaw, bottle dimensions, mass and friction. Their new input weights start at zero. The optimizer starts fresh.
+
+```bash
+source activate.sh
+python -u -m yam_r2s.train --run runs/pack02 --domain mixed \
+  --init-from runs/pack01/best.pt --device cuda --workers 8 \
+  --batch 48 --updates 60 --eval-every 5 --eval-episodes 32
+```
+
+Each randomized episode rebuilds the collision geometry and inertia of all four objects. The body names identify slots. The left arm still handles the maroon slot and the right handles the orange slot. The two distractor slots also receive replacements. The teacher always knows which two to move. Each arm tries the original 100 mm approach first and shortens the distance if the waypoint violates reach or joint limits.
+
+| Domain | Bottle profiles | XY range per object and carton | Carton yaw offset | Bottle mass | Sliding friction |
+| --- | --- | --- | --- | --- | --- |
+| fixed | Original four | Saved jitter, default ±12 mm | 0 | Original | 0.8 |
+| mixed | Original tall profiles plus straight, flask, thermos and sport | ±50 mm | ±15° | 25–75 g | 0.55–1.15 |
+| novel | Held-out tapered and stepped profiles | ±50 mm | ±15° | 25–75 g | 0.55–1.15 |
+| wide | Same families as mixed | ±100 mm | ±30° | 25–120 g | 0.35–1.15 |
+
+These are proposed ranges for simulation. Each randomized slot independently samples its family with replacement, scales height by 0.92–1.10 and diameter by 0.88–1.06. Carton mass varies from 105 to 210 g. The sampler rejects unsupported footprints and initial overlaps before motion, so actual positions are constrained by the table and surrounding objects. Execution failures remain in the results. Randomized domains use the table above instead of the fixed-domain jitter setting. Only fixed and mixed can train. The camera views, starting arm poses and programmed motion phases remain fixed. This experiment does not test recognition, liquids, arbitrary mesh objects or hardware performance.
+
+Compare the old and new checkpoints on matching cases (same training seed and source layout). Use a fresh test block after tuning. Reports contain the seed, actual physical parameters, sampled actions, outcomes and counts per target family. Per-family placement is a final contact diagnostic. The full success flag also requires both lifts and stability.
+
+```bash
+for run in pack01 pack02; do
+  for domain in fixed mixed novel wide; do
+    python -m yam_r2s.train --evaluate "runs/$run/best.pt" --device cuda \
+      --domain "$domain" --workers 8 --episodes 100 --test-set 2 \
+      --report "runs/$run/$domain-2.json"
+  done
+done
+```
+
+Inspect a failure with `python -m yam_r2s.replay runs/pack02/best.pt failure.mp4 --domain wide --seed SEED`, substituting the exact integer from that trial. Report files are never overwritten. New families can be added in [domains.py](../yam_r2s/domains.py) as stacks of sections with end height, bottom radius and top radius in millimetres. Keep the held-out bank separate from training.
+
+### CPU pilot
+
+[Recorded summaries and seeds](evidence/robustness.json) compare the local 12-update reference teacher with six additional mixed-domain updates (seed 42, batch 16, eight workers, validation every two updates on eight cases). Completion rose from 13/24 to 18/24 on matching mixed cases. The new teacher completed 17/24 novel cases. On wide cases it completed 8/24 before the approach change and 13/24 on the same cases afterward. On a fresh wide block (test set 1) it completed 13/24. Five episodes had falls, five disturbed distractors and one missed a lift. These small development samples are independent of results from the lab GPU.

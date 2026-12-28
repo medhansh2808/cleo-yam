@@ -6,6 +6,7 @@ import mujoco as mj
 import numpy as np
 
 from .bottles import PROFILES, PairGoal, build_xml
+from .domains import sample, shape_features
 from .station import Env
 
 TARGETS = ("maroon", "orange")
@@ -32,7 +33,11 @@ def horizontal_ik(point):
 class Packing:
     """Two sequential pick/transfer decisions per arm, one complete episode per reset."""
 
-    def __init__(self, layout):
+    def __init__(self, layout, domain="fixed", conditioned=False):
+        self.layout = layout
+        self.domain = domain
+        self.conditioned = conditioned
+        self.case = None
         self.env = Env(build_xml(layout), layout["q"])
         m = self.env.model
         self.bases = np.asarray(layout["base_xyz_m"])
@@ -49,10 +54,31 @@ class Packing:
         """Jitter XY only at reset. Keep the estimated joint and jaw state."""
         if not 0 <= jitter <= 0.020:
             raise ValueError("Expected jitter in [0, 0.020] metres")
-        self.env.reset()
+        if self.domain != "fixed":
+            # Only reject penetrations at reset. Retain all execution failures.
+            for retry in range(12):
+                trial_seed = seed if retry == 0 else [seed, retry]
+                profiles, self.case = sample(self.layout, trial_seed, self.domain)
+                self.case["reset_retries"] = retry
+                spec = dict(
+                    self.layout,
+                    bottle_xy_m=self.case["xy_m"],
+                    bin_xy_m=self.case["carton_xy_m"],
+                    bin_yaw_rad=self.case["yaw_rad"],
+                )
+                self.env = Env(build_xml(spec, profiles, self.case), spec["q"])
+                if not self.env.data.ncon:
+                    break
+            else:
+                raise ValueError(f"Repeated invalid starts at {seed}")
+            self.env.profiles = profiles
+            self.start = self.env.model.qpos0[16:].reshape(5, 7)[:, :3].copy()
+            self.ids = [self.env.model.body(n).id for n in self.names]
+        else:
+            self.env.reset()
+            self.start = self.nominal.copy()
+            self.start[:, :2] += np.random.default_rng(seed).uniform(-jitter, jitter, (5, 2))
         m, d = self.env.model, self.env.data
-        self.start = self.nominal.copy()
-        self.start[:, :2] += np.random.default_rng(seed).uniform(-jitter, jitter, (5, 2))
         d.qpos[16:].reshape(5, 7)[:, :3] = self.start
         mj.mj_forward(m, d)
         if d.ncon:
@@ -84,6 +110,11 @@ class Packing:
                 self.pick,
             ]
         )
+        if self.conditioned:
+            yaw = math.atan2(d.xmat[self.ids[-1], 3], d.xmat[self.ids[-1], 0])
+            values = np.r_[
+                values, shape_features(getattr(self.env, "profiles", PROFILES), self.case, yaw)
+            ]
         return np.clip(values, -3, 3).astype(np.float32)
 
     def _move(self, goal, steps, hold=4):
@@ -136,7 +167,15 @@ class Packing:
         dy = 0.012 * a[1]
         h = 0.163 + 0.018 * a[2]
         jaw = 0.62 + 0.22 * a[3]
-        self._waypoint(i, x - 0.1, y, 0.17, 1, 26)
+        # A close bottle can put the full 100 mm approach behind the reachable
+        # workspace. Shorten the standoff only if IK fails before any motion.
+        for distance in (0.100, 0.085, 0.070, 0.055):
+            try:
+                self._waypoint(i, x - distance, y, 0.17, 1, 26)
+                break
+            except _Failure as exc:
+                if str(exc) not in ("joint_limit", "unreachable") or distance == 0.055:
+                    raise
         self._waypoint(i, x + dx, y + dy, h, 1, 14)
         self._waypoint(i, x + dx, y + dy, h, jaw, 5)
         closed = self._pinched(i)
@@ -213,6 +252,8 @@ class Packing:
             placed=self.last["placed"] if not failure else [],
             disturbed=disturbed,
         )
+        if self.case:
+            info["case"] = self.case
         return None, float(reward + 4.0 * success - disturbed), info
 
 

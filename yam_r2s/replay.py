@@ -9,6 +9,7 @@ import mujoco as mj
 import numpy as np
 import torch
 
+from .domains import DOMAINS
 from .packing import Packing
 from .ppo import Teacher
 
@@ -19,6 +20,7 @@ def main():
     parser.add_argument("video", type=Path)
     parser.add_argument("--seed", type=int, help="Replay one layout seed from an evaluation report")
     parser.add_argument("--camera", choices=["top", "left_wrist", "right_wrist"], default="top")
+    parser.add_argument("--domain", choices=DOMAINS)
     args = parser.parse_args()
     if args.video.exists():
         raise FileExistsError(args.video)
@@ -27,8 +29,10 @@ def main():
     if snapshot["spec"] != "cleo.ppo/v1":
         raise ValueError("Unsupported checkpoint")
     cfg = snapshot["config"]
-    task = Packing(cfg["layout"])
-    model = Teacher()
+    conditioned = cfg.get("domain", "fixed") == "mixed"
+    domain = args.domain or cfg.get("domain", "fixed")
+    task = Packing(cfg["layout"], domain, conditioned)
+    model = Teacher(conditioned)
     model.load_state_dict(snapshot["model"])
     model.eval()
     jitter = cfg["jitter"] if args.seed is not None else 0.0

@@ -7,20 +7,25 @@ import torch
 from torch import nn
 from torch.distributions import Normal
 
+from .domains import EXTRA
 from .packing import N_ACTIONS, N_FEATURES, N_PHASES
 
 
-def mlp(outputs):
+def mlp(outputs, conditioned):
     return nn.Sequential(
-        nn.Linear(N_FEATURES, 64), nn.Tanh(), nn.Linear(64, 64), nn.Tanh(), nn.Linear(64, outputs)
+        nn.Linear(N_FEATURES + (EXTRA if conditioned else 0), 64),
+        nn.Tanh(),
+        nn.Linear(64, 64),
+        nn.Tanh(),
+        nn.Linear(64, outputs),
     )
 
 
 class Teacher(nn.Module):
-    def __init__(self):
+    def __init__(self, conditioned=False):
         super().__init__()
-        self.actor = mlp(N_PHASES * N_ACTIONS)
-        self.critic = mlp(N_PHASES)
+        self.actor = mlp(N_PHASES * N_ACTIONS, conditioned)
+        self.critic = mlp(N_PHASES, conditioned)
         nn.init.zeros_(self.actor[-1].weight)
         nn.init.zeros_(self.actor[-1].bias)
         self.log_std = nn.Parameter(torch.full((N_PHASES, N_ACTIONS), -0.65))
@@ -96,7 +101,7 @@ def collect(model, exchange, count, seeds, jitter, deterministic=False):
 def summarize(episodes):
     n = len(episodes)
     wins = sum(r["success"] for r in episodes)
-    return dict(
+    result = dict(
         episodes=n,
         successes=wins,
         success_rate=wins / n,
@@ -105,6 +110,19 @@ def summarize(episodes):
         control_steps=sum(r["steps"] for r in episodes),
         outcomes=dict(Counter(r["reason"] for r in episodes)),
     )
+
+    if "case" in episodes[0]:
+        # Count instances, including when the two target shapes coincide.
+        groups = {}
+        for row in episodes:
+            for i, slot in enumerate(("maroon", "orange")):
+                family = row["case"]["bottles"][slot]["family"]
+                g = groups.setdefault(family, dict(instances=0, lifted=0, placed=0))
+                g["instances"] += 1
+                g["lifted"] += int(row["lifted"][i])
+                g["placed"] += int(slot in row["placed"])
+        result["by_shape"] = groups
+    return result
 
 
 def optimize(model, optimizer, batch, epochs=8):
