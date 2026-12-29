@@ -196,10 +196,14 @@ the simulation rehearsal.
 
 For a stationary preview with the arms powered off, use the three SDK serials
 in top, left wrist, right wrist order. The preview opens all three RGB cameras
-through KARMA once, samples their latest views at 20 Hz and runs the overhead
+through KARMA once, samples their latest views at 30 Hz and runs the overhead
 position head. It saves one MP4 per view and a frames.jsonl timeline in videos/.
 The frames share a sampling tick. Exposures may differ. Reader counts and
-elapsed times help diagnose repeated frames or slow sampling.
+elapsed times help diagnose repeated frames or slow sampling. The report
+counts distinct reader frames per camera. Every sixth tick also saves three
+JPEGs under videos/jpeg at a nominal 5 Hz. This approximates the reference
+server's six-action request interval at 30 Hz. It does not measure actual
+HTTP request timing. Simulation videos follow the trained 20 Hz controller.
 
 ```bash
 python -m yam_r2s.yambox "$CKPT" "runs/preview-$(date +%s)" \
