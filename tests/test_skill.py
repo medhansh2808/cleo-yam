@@ -141,3 +141,26 @@ def test_resume_gather_and_stream_saved_chunks(tmp_path):
     model.register_forward_pre_hook(lambda m, args: sizes.append(len(args[0])))
     fit(model, torch.optim.AdamW(model.parameters()), rows, 1, 5, False)
     assert sizes == [5, 5, 2]
+
+
+def test_recording_probe_matches_policy_position():
+    from yam_r2s.skill_policy import SkillPolicy
+
+    policy = SkillPolicy().eval()
+    rgb = torch.randint(256, (4, 3, 3, 96, 96), dtype=torch.uint8)
+    phase = torch.arange(4)
+    with torch.inference_mode():
+        xy, _ = policy.predict(rgb, torch.randn(4, 18), phase)
+        torch.testing.assert_close(policy.localize(rgb[:, 0], phase), xy)
+
+
+def test_depth_evidence_distinguishes_missing_depth_from_empty_table():
+    from yam_r2s.check_recording import support
+
+    center = np.array([0.5, 0.3])
+    table = np.tile([0.5, 0.3, 0], (200, 1))
+    cap = np.tile([0.5, 0.3, 0.25], (150, 1))
+    assert support(table[:0], center)["status"] == "insufficient_depth"
+    assert support(table, center)["status"] == "no_tall_object_support"
+    assert support(np.vstack([table, cap]), center)["status"] == "tall_object"
+    assert support(np.vstack([table, cap + [0.1, 0, 0]]), center)["tall_points"] == 0

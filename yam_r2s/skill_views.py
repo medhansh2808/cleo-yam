@@ -29,6 +29,10 @@ def crop_windows(layout):
     return windows
 
 
+def top_crop(image, window):
+    return cv2.resize(image[window], (SIZE, SIZE), interpolation=cv2.INTER_AREA)
+
+
 class SkillViews:
     def __init__(self, task):
         self.windows = crop_windows(task.layout)
@@ -44,8 +48,9 @@ class SkillViews:
             self.renderer.update_scene(task.env.data, camera, scene_option=self.opts)
             image = self.renderer.render()
             if camera == "top":
-                image = image[self.windows[task.phase]]
-            frames.append(cv2.resize(image, (SIZE, SIZE), interpolation=cv2.INTER_AREA))
+                frames.append(top_crop(image, self.windows[task.phase]))
+            else:
+                frames.append(cv2.resize(image, (SIZE, SIZE), interpolation=cv2.INTER_AREA))
         rgb = np.stack(frames).transpose(0, 3, 1, 2).copy()
         q = task.env.observe()["q"].ravel()
         previous = task.pick if task.phase % 2 else np.zeros(4)

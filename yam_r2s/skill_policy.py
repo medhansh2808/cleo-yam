@@ -30,6 +30,13 @@ class SkillPolicy(nn.Module):
         self.register_buffer("center", torch.zeros(4, 4))
         self.register_buffer("scale", torch.ones(4, 4))
 
+    def localize(self, top, phase):
+        """Overhead-only XY head for static recordings without robot telemetry."""
+        features = self.encoder(top.float() / 255.0 - 0.5)
+        i = torch.arange(len(phase), device=phase.device)
+        xy = self.position(features).view(-1, 4, 2)[i, phase]
+        return xy.clamp(-1.5, 1.5) * XY_SCALE
+
     def forward(self, rgb, proprio, phase):
         features = self.encoder(rgb.flatten(0, 1).float() / 255.0 - 0.5).reshape(-1, 3, 128)
         i = torch.arange(len(phase), device=phase.device)

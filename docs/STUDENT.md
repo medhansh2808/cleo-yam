@@ -66,6 +66,37 @@ use, check synchronized recorded views and measured robot state, calibration,
 absent-target handling, dynamics and command limits. A simulator score alone
 does not validate hardware transfer.
 
+## Check the trained checkpoint on lab recordings
+
+On the machine with the December capture folders, use the selected
+`runs/pack02-student-v2/best.pt` from OMEN. The check runs entirely offline
+on CPU. It uses the same overhead crop and position head as simulation.
+The wrist files are checked for profile consistency. Their images and the
+motion head are outside the scope of this diagnostic.
+
+```bash
+cd ~/cleo/cleo-yam
+source activate.sh
+CAP=../cleo-capture/captures
+python -m yam_r2s.check_recording runs/pack02-student-v2/best.pt \
+  "$CAP/bottles_20261228_171034" "$CAP/bottles_20261228_171520"
+```
+
+For these recordings, look for depth evidence near the bottle predictions in
+the full scene and zero tall-object points in the empty control. The position
+head always emits coordinates. The depth check is a diagnostic and is separate
+from the runtime policy. A shifted calibration, an occlusion, or a different
+tall object can invalidate its interpretation. Compare XY predictions against
+independently measured positions on fresh recordings to assess accuracy.
+
+The next lab step is to collect matching images and measured arm state from an
+existing read-only state stream. Confirm wrist serials and mounts, rectify the
+wrist views for the training intrinsics, and verify the table-to-base transforms.
+See [static capture and telemetry options](../LAB.md). Use observations from
+the actual pick and transfer phases to check the full policy in shadow mode
+before preparing a supervised motion trial. The static December pair lacks the
+measured arm state and transfer observations for that check.
+
 ## Earlier direct joint imitation baseline
 
 Use the existing lab PyTorch installation and pack02 checkpoint. The collector
