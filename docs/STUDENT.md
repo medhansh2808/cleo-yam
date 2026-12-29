@@ -191,3 +191,27 @@ check regardless of identity. Review the saved capture and report.json.
 Use `--recording PATH_TO_CAPTURE` to rerun the static check offline.
 All physical observations are read-only. The HTTP server exists only inside
 the simulation rehearsal.
+
+### Video recording
+
+For a stationary preview with the arms powered off, use the three SDK serials
+in top, left wrist, right wrist order. The preview opens all three RGB cameras
+through KARMA once, samples their latest views at 20 Hz and runs the overhead
+position head. It saves one MP4 per view and a frames.jsonl timeline in videos/.
+The frames share a sampling tick. Exposures may differ. Reader counts and
+elapsed times help diagnose repeated frames or slow sampling.
+
+```bash
+python -m yam_r2s.yambox "$CKPT" "runs/preview-$(date +%s)" \
+  --cameras "$TOP" "$LEFT" "$RIGHT" --preview-seconds 15
+python -m yam_r2s.yambox "$CKPT" "runs/rehearse-$(date +%s)" --rehearse 1 --video
+```
+
+Rehearsal saves videos/trial-NNN/ with all three simulated views, simulated
+time, measured simulation state and requested joint targets for each control
+step. Decision frames use the JPEG observations decoded by the policy client.
+
+For a future physical rollout, use KARMA's built-in rollout recorder. It
+shares readers with the policy and records camera videos, state and action
+in LeRobot format. The standalone preview requires exclusive camera access.
+The rehearsal server is scoped to MuJoCo.

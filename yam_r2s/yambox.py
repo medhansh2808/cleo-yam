@@ -3,7 +3,7 @@
 import argparse
 import json
 import threading
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 
@@ -27,8 +27,7 @@ from .recording import SIDES, Stop, state_array, write_json
 from .skill_policy import SkillPolicy
 from .skill_views import SIZE, SkillViews, anchors, crop_windows, top_crop
 from .train_skill import load
-
-ROLES = ("top", "left_wrist", "right_wrist")
+from .video import ROLES, preview, videos
 
 
 class Student:
@@ -142,7 +141,7 @@ def rehearsal_client(student, simulation):
             thread.join()
 
 
-def rehearse(student, count):
+def rehearse(student, count, video_dir=None):
     # Independent plant consumes only the HTTP response. Require physical replay parity.
     planner = Packing(student.layout)
     plant = Packing(student.layout)
@@ -154,16 +153,38 @@ def rehearse(student, count):
             planner.reset(seed, 0.012, record=True)
             plant.reset(seed, 0.012)
             latencies = []
-            with rehearsal_client(student, planner) as (client, server):
+
+            def render():
+                frames = []
+                for role in ROLES:
+                    views.renderer.update_scene(plant.env.data, role, scene_option=views.opts)
+                    frames.append(views.renderer.render().copy())
+                return frames
+
+            recording = videos(video_dir / f"trial-{trial:03d}") if video_dir else nullcontext()
+            with recording as append, rehearsal_client(student, planner) as (client, server):
                 while not planner.done:
-                    frames = []
-                    for role in ROLES:
-                        views.renderer.update_scene(plant.env.data, role, scene_option=views.opts)
-                        frames.append(views.renderer.render().copy())
+                    phase = planner.phase
+                    frames = render()
                     obs = BimanualObservation(*frames, plant.env.observe()["q"].ravel())
                     actions = client.infer(obs, "pack both bottles")
                     latencies.append(client.last_latency["round_trip_s"])
-                    for row in actions:
+                    for step, row in enumerate(actions):
+                        if append:
+                            if step == 0:
+                                frames = [
+                                    decode_wire_frame(client.last_wire_frames[r]) for r in ROLES
+                                ]
+                            else:
+                                frames = render()
+                            append(
+                                frames,
+                                sim_time_s=plant.env.data.time,
+                                phase=phase,
+                                decision=step == 0,
+                                q=plant.env.observe()["q"].ravel().tolist(),
+                                target=row.tolist(),
+                            )
                         plant.env.step(row.reshape(2, 7))
                     np.testing.assert_allclose(
                         plant.env.data.qpos, planner.env.data.qpos, atol=1e-8, rtol=0
@@ -223,7 +244,17 @@ def main():
     mode.add_argument("--cameras", nargs=3, metavar=("TOP", "LEFT", "RIGHT"))
     mode.add_argument("--recording", type=Path)
     parser.add_argument("--session", help="Existing KARMA state publishers only")
+    parser.add_argument("--video", action="store_true", help="Record all rehearsal views")
+    parser.add_argument(
+        "--preview-seconds", type=int, help="Passive simultaneous RGB camera recording"
+    )
     args = parser.parse_args()
+    if args.video and not args.rehearse:
+        parser.error("--video requires --rehearse")
+    if args.preview_seconds is not None and (
+        not args.cameras or args.session or args.preview_seconds < 1
+    ):
+        parser.error("Use --preview-seconds with --cameras alone and a positive duration")
     if args.session and not args.cameras:
         parser.error("Use --session with --cameras")
     if args.rehearse is not None and args.rehearse < 1:
@@ -231,8 +262,11 @@ def main():
     torch.set_num_threads(1)
     student = Student(args.checkpoint)
     args.output.mkdir(parents=True, exist_ok=False)
-    if args.rehearse:
-        result = rehearse(student, args.rehearse)
+    if args.preview_seconds:
+        result = preview(student, args.cameras, args.output / "videos", args.preview_seconds)
+        print(json.dumps(result))
+    elif args.rehearse:
+        result = rehearse(student, args.rehearse, args.output / "videos" if args.video else None)
         print(f"Simulation successes {result['successes']}/{args.rehearse}")
     else:
         if args.cameras:
