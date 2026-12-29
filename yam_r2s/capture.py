@@ -4,6 +4,7 @@ import json
 import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
+from functools import lru_cache
 
 import cv2
 import numpy as np
@@ -15,14 +16,40 @@ from openpi_control.protocol import JOINT_STRUCT
 from .recording import RIG, ROLES, SIDES, Frame, Stop
 
 
+@lru_cache(maxsize=6)
+def inverse_maps(size, matrix, coefficients):
+    """Accept a pinhole remap only after checking it against SDK deprojection."""
+    import pyrealsense2 as rs
+
+    k = np.array(matrix).reshape(3, 3)
+    intr = rs.intrinsics()
+    intr.width, intr.height = size
+    intr.fx, intr.fy = k[0, 0], k[1, 1]
+    intr.ppx, intr.ppy = k[0, 2], k[1, 2]
+    intr.model = rs.distortion.inverse_brown_conrady
+    intr.coeffs = list(coefficients)
+    maps = cv2.initUndistortRectifyMap(k, np.array(coefficients), None, k, size, cv2.CV_32FC1)
+    for y in np.linspace(0, size[1] - 1, 17, dtype=int):
+        for x in np.linspace(0, size[0] - 1, 21, dtype=int):
+            pixel = [float(grid[y, x]) for grid in maps]
+            ray = rs.rs2_deproject_pixel_to_point(intr, pixel, 1.0)
+            error = np.linalg.norm((k @ ray)[:2] - [x, y])
+            if not np.isfinite(error) or error > 0.1:
+                raise ValueError("Wrist rectification disagrees with RealSense SDK")
+    return maps
+
+
 def rectify(rgb, depth, k, model, coeffs):
     if not np.any(coeffs):
         return rgb, depth
-    if model != "distortion.brown_conrady":
+    if model == "distortion.inverse_brown_conrady":
+        maps = inverse_maps(rgb.shape[1::-1], tuple(k.ravel()), tuple(coeffs))
+    elif model == "distortion.brown_conrady":
+        maps = cv2.initUndistortRectifyMap(
+            k, np.asarray(coeffs, float), None, k, rgb.shape[1::-1], cv2.CV_32FC1
+        )
+    else:
         raise ValueError(f"Unsupported nonzero distortion {model}, cannot assume pinhole")
-    maps = cv2.initUndistortRectifyMap(
-        k, np.asarray(coeffs, float), None, k, rgb.shape[1::-1], cv2.CV_32FC1
-    )
     return (cv2.remap(rgb, *maps, cv2.INTER_LINEAR), cv2.remap(depth, *maps, cv2.INTER_NEAREST))
 
 
@@ -133,7 +160,7 @@ def stationary(samples, frames):
     return np.array(q)
 
 
-def capture(kind, serials, topics, count=6):
+def capture(kind, serials, topics, count=6, *, skill_profile=False):
     import pyrealsense2 as rs
 
     if set(serials) != set(ROLES) or len(set(serials.values())) != 3 or count < 1:
@@ -150,16 +177,21 @@ def capture(kind, serials, topics, count=6):
             sub = _Subscriber(zmq.Context.instance(), topics[side])
             stack.callback(sub.close)
             subs[side] = sub
-        streams = {}
-        for cam in RIG.cameras:
-            serial = cameras.sdk_serial_for_asic(serials[cam.name])
+
+        def open_camera(cam, resources):
+            serial = (
+                serials[cam.name]
+                if skill_profile
+                else cameras.sdk_serial_for_asic(serials[cam.name])
+            )
+            width, height = (640, 480) if skill_profile else (cam.width, cam.height)
             pipe, cfg = rs.pipeline(), rs.config()
             cfg.enable_device(serial)
-            cfg.enable_stream(rs.stream.color, cam.width, cam.height, rs.format.rgb8, cam.fps)
-            cfg.enable_stream(rs.stream.depth, cam.width, cam.height, rs.format.z16, cam.fps)
+            cfg.enable_stream(rs.stream.color, width, height, rs.format.rgb8, cam.fps)
+            cfg.enable_stream(rs.stream.depth, width, height, rs.format.z16, cam.fps)
             pipe.start(cfg)
-            stack.callback(pipe.stop)
-            streams[cam.name] = (pipe, rs.align(rs.stream.color), serial)
+            resources.callback(pipe.stop)
+            return (pipe, rs.align(rs.stream.color), serial)
 
         def warmup(stream):
             for _ in range(30):
@@ -172,11 +204,23 @@ def capture(kind, serials, topics, count=6):
                     raise ValueError(f"Repeated or out-of-order {key} frames")
             return frames
 
+        if skill_profile and topics is None:
+            # Sequential USB capture is suitable only for a stationary camera check.
+            frames = {}
+            for cam in RIG.cameras:
+                with ExitStack() as resources:
+                    stream = open_camera(cam, resources)
+                    warmup(stream)
+                    frames[cam.name] = burst(stream)
+            return Stop(kind, "recorded", None, frames, dict(sdk=serials, sequential=True))
+
+        streams = {cam.name: open_camera(cam, stack) for cam in RIG.cameras}
         pool = stack.enter_context(ThreadPoolExecutor(max_workers=3))
         list(pool.map(warmup, streams.values()))
+        identity = {"sdk" if skill_profile else "asic": serials}
         if topics is None:
             frames = dict(zip(streams, pool.map(burst, streams.values()), strict=True))
-            return Stop(kind, "recorded", None, frames, dict(asic=serials))
+            return Stop(kind, "recorded", None, frames, identity)
         rows = {side: [] for side in SIDES}
 
         def poll():
@@ -199,7 +243,7 @@ def capture(kind, serials, topics, count=6):
         while time.monotonic() < deadline:
             poll()
         q = stationary(rows, frames)
-        return Stop(kind, "recorded", q, frames, dict(samples=rows, topics=topics, asic=serials))
+        return Stop(kind, "recorded", q, frames, dict(samples=rows, topics=topics, **identity))
 
 
 def bind(folder, log, out):

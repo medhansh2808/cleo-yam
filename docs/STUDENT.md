@@ -158,3 +158,36 @@ configuration. It uses different layout seeds from distillation and preserves
 the original dimensions and palette. Template matching assumes calibrated
 camera geometry, known shapes and largely unchanged appearance. Real
 camera matching and hardware transfer have yet to be measured.
+
+## YAMBOX rehearsal and static shadow check
+
+Run `bash setup_yambox.sh` once from the standalone checkout, then
+`source activate.sh`. Copy the selected student checkpoint from OMEN to
+`runs/pack02-student-v2/best.pt`. Use a fresh output folder for each run.
+
+```bash
+CKPT=runs/pack02-student-v2/best.pt
+python -m yam_r2s.yambox "$CKPT" "runs/rehearse-$(date +%s)" --rehearse 3
+```
+
+The KARMA client sends JPEGs and native state over loopback HTTP. The server
+simulates one whole skill phase per request and returns its 20 Hz targets.
+A second MuJoCo scene replays those targets and verifies joint and object
+positions after every phase. This tests serialization and simulation parity.
+It excludes real controller latency, rate limiting and physical tracking.
+
+For the stationary lab check, supply SDK serial numbers in top, left wrist,
+right wrist order. Check the physical wrist assignment before interpreting the result.
+
+```bash
+python -m yam_r2s.yambox "$CKPT" "runs/check-$(date +%s)" --cameras "$TOP" "$LEFT" "$RIGHT"
+```
+
+Camera-only mode reads 640×480 RGB-D sequentially. Adding `--session "$SESSION"`
+uses simultaneous streams and passive subscriptions to existing KARMA state
+publishers. The report includes first-pick predictions only with measured
+state and depth support for both targets. A tall object can trigger the depth
+check regardless of identity. Review the saved capture and report.json.
+Use `--recording PATH_TO_CAPTURE` to rerun the static check offline.
+All physical observations are read-only. The HTTP server exists only inside
+the simulation rehearsal.
