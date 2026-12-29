@@ -53,6 +53,36 @@ def rectify(rgb, depth, k, model, coeffs):
     return (cv2.remap(rgb, *maps, cv2.INTER_LINEAR), cv2.remap(depth, *maps, cv2.INTER_NEAREST))
 
 
+class FrameSkew(ValueError):
+    """The two sensor timestamps differ by more than the allowed interval."""
+
+
+def static_burst(stream, count):
+    """Wait for a consecutive burst of fresh pairs on a stationary camera."""
+    frames = []
+    last_error = None
+    for _ in range(count + 60):
+        try:
+            frame = read_frame(*stream)
+        except FrameSkew as exc:
+            last_error = str(exc)
+            frames.clear()
+            continue
+        if frames and any(
+            frame.metadata[key]["number"] <= frames[-1].metadata[key]["number"]
+            for key in ("color", "depth")
+        ):
+            last_error = f"{stream[2]} repeated or out-of-order frames"
+            frames.clear()
+            continue
+        frames.append(frame)
+        if len(frames) == count:
+            return frames
+    raise ValueError(
+        f"Could not collect {count} consecutive RGB-D pairs. Last rejection: {last_error}"
+    )
+
+
 def read_frame(pipe, align, serial):
     raw = pipe.wait_for_frames(5000)
     host = time.monotonic_ns()
@@ -97,7 +127,10 @@ def read_frame(pipe, align, serial):
         meta["color"]["domain"] == meta["depth"]["domain"]
         and abs(meta["color"]["ms"] - meta["depth"]["ms"]) > 35
     ):
-        raise ValueError("RGB/depth skew exceeds 35 ms")
+        skew = abs(meta["color"]["ms"] - meta["depth"]["ms"])
+        raise FrameSkew(
+            f"{serial} RGB/depth skew {skew:.2f} ms exceeds 35 ms ({meta['color']['domain']})"
+        )
     return Frame(rgb, z, k, serial, host, meta)
 
 
@@ -211,7 +244,8 @@ def capture(kind, serials, topics, count=6, *, skill_profile=False):
                 with ExitStack() as resources:
                     stream = open_camera(cam, resources)
                     warmup(stream)
-                    frames[cam.name] = burst(stream)
+                    print(f"Checking {cam.name} [{stream[2]}]", flush=True)
+                    frames[cam.name] = static_burst(stream, count)
             return Stop(kind, "recorded", None, frames, dict(sdk=serials, sequential=True))
 
         streams = {cam.name: open_camera(cam, stack) for cam in RIG.cameras}

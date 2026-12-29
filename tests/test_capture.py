@@ -199,3 +199,25 @@ def test_passive_burst_closes_resources(monkeypatch):
     with pytest.raises(ValueError, match="Repeated"):
         capture.capture("scene", serials, None, 2)
     assert closed.count("camera") == 6
+
+
+def test_static_burst_discards_skew_and_stops_on_persistent_skew(monkeypatch):
+    from yam_r2s import capture
+
+    def pair(n):
+        return SimpleNamespace(metadata={key: {"number": n} for key in ("color", "depth")})
+
+    pairs = iter([pair(1), None, pair(3), pair(3), pair(4), pair(5)])
+
+    def receive(*args):
+        frame = next(pairs, None)
+        if frame is None:
+            raise capture.FrameSkew("camera123 RGB/depth skew 43 ms")
+        return frame
+
+    monkeypatch.setattr(capture, "read_frame", receive)
+    stream = (None, None, "camera123")
+    frames = capture.static_burst(stream, 2)
+    assert [f.metadata["color"]["number"] for f in frames] == [4, 5]
+    with pytest.raises(ValueError, match="camera123 RGB/depth skew 43 ms"):
+        capture.static_burst(stream, 2)
