@@ -8,6 +8,7 @@ from .packing import Packing
 
 
 def _worker(conn, layout, domain, conditioned):
+    views = None
     try:
         task = Packing(layout, domain, conditioned)
         while True:
@@ -19,6 +20,17 @@ def _worker(conn, layout, domain, conditioned):
                 result = task.reset(*x)
             elif op == "step":
                 result = task.step(x)
+            elif op == "skill_views":
+                if views is None:
+                    from .skill_views import SkillViews
+
+                    views = SkillViews(task)
+                result = views.capture(task)
+            elif op == "student_step":
+                action, xy = x
+                if xy is None:
+                    raise ValueError("A student step requires a visual estimate")
+                result = task.step(action, observed_xy=xy)
             else:
                 raise ValueError(f"Unknown worker operation {op}")
             conn.send((True, result))
@@ -27,6 +39,8 @@ def _worker(conn, layout, domain, conditioned):
     except Exception:
         conn.send((False, traceback.format_exc()))
     finally:
+        if views is not None:
+            views.renderer.close()
         conn.close()
 
 

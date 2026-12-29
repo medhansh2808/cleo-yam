@@ -1,5 +1,71 @@
 # Train the fixed-scene vision student
 
+## Three-camera student with teacher corrections
+
+On OMEN with the existing CUDA environment and `runs/pack02/best.pt`, run
+the following inside a persistent terminal such as tmux.
+
+```bash
+cd ~/cleo/cleo-yam
+git pull --ff-only
+bash train_student.sh
+```
+
+The launcher activates the project environment. Monitor with
+`tail -f ~/cleo/cleo-yam/runs/pack02-student-v2.log`. The main run uses about
+2.4 GB for saved examples. Allow 3 GB of free disk or more. Six MuJoCo
+workers simulate contacts and render via EGL. GPU utilization varies during
+collection. The parent runs the Pack02 teacher, CNN training and student
+inference on CUDA. Set `WORKERS=4` if needed. Running the same command after
+interruption reuses completed 64-episode chunks and resumes from the last
+completed training round. An interrupted fit restarts that round's optimization.
+Use a new path like `bash train_student.sh runs/second-skill` for a new run.
+
+1. Collect 5,000 successful simulated Pack02 episodes, aborting if the
+   teacher cannot supply that many within 20,000 attempts. All four bottles
+   keep their fixed appearance and geometry, including when the teacher was
+   trained in the mixed domain. Positions vary by ±12 mm per axis.
+2. Train the CNN for 20 epochs. At each of four decisions it predicts the
+   active bottle or carton XY offset from a fixed layout anchor and four bounded
+   parameters for the existing grasp or transfer primitive. Its overhead crop
+   covers the cap or carton, selected from the nominal calibration. The shared
+   encoder processes that crop and both full wrist views at 96 × 96. The motion
+   head also sees joint and jaw state and the last grasp action during transfers.
+   Exposure augmentation scales all channels of a view together.
+3. Run four DAgger rounds. The student controls 512 fresh episodes per round.
+   Pack02 labels the states the student actually visits. Simulation supplies
+   target XY labels. Keep failures and give their labels twice the training
+   weight. Fit six epochs on all accumulated examples each round. Teacher
+   suggestions can still fail. The controller has no retry or mid-motion recovery.
+4. Evaluate each round with the same 100 validation layouts and the existing
+   contact, lift, stability and distractor checks. Select by full task success,
+   breaking ties by mean return. Run the winner on 500 separate test layouts.
+   Evaluation uses student predictions for every motion. The evaluator uses
+   simulator poses to report position error and success.
+
+`runs/pack02-student-v2/` holds `config.json`, the teacher weights, data chunks,
+`latest.pt` with optimizer state, `best.pt`, `validation-*.json` and `test.json`.
+The reports include per-trial outcomes and predicted commands. For a further
+independent simulation test use a new block and output file.
+
+```bash
+cd ~/cleo/cleo-yam
+source activate.sh
+RUN=runs/pack02-student-v2
+python -m yam_r2s.train_skill --evaluate "$RUN/best.pt" --device cuda \
+  --workers 6 --episodes 200 --test-set 1 --report "$RUN/test-1.json"
+```
+
+This model assumes known camera mounting, fixed starting configuration,
+carton yaw and nearby objects. It does not detect a missing target or verify
+camera alignment. It learns fresh XY estimates from images without the old
+rim template. The saved policy is simulation-only. Before considering physical
+use, check synchronized recorded views and measured robot state, calibration,
+absent-target handling, dynamics and command limits. A simulator score alone
+does not validate hardware transfer.
+
+## Earlier direct joint imitation baseline
+
 Use the existing lab PyTorch installation and pack02 checkpoint. The collector
 loads the teacher's weights and fits its privileged input shape, then forces
 the fixed domain. Replacements, scale and dynamics sampling, and palette
