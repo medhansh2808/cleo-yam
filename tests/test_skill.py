@@ -113,3 +113,31 @@ def test_train_correct_resume_and_evaluate(tmp_path):
     cli("--evaluate", run / "best.pt", "--report", report, "--episodes", "1", "--test-set", "1")
     trial = json.loads(report.read_text())["trials"][0]
     assert trial["seed"] not in {seeds(s, 0, 0, 1)[0] for s in (0, 1, 2)}
+
+
+def test_resume_gather_and_stream_saved_chunks(tmp_path):
+    from yam_r2s.skill_policy import SkillPolicy, fit
+    from yam_r2s.train_skill import dataset, gather, save
+
+    # Two complete rounds plus already collected data for the interrupted third fit.
+    for r in range(3):
+        data = (
+            torch.full((4, 3, 3, 96, 96), r, dtype=torch.uint8),
+            torch.zeros(4, 18),
+            torch.arange(4),
+            torch.zeros(4, 2),
+            torch.zeros(4, 4),
+            torch.ones(4),
+        )
+        save(tmp_path / f"data-{r:02d}-00000.pt", dict(data=data, accepted=1, attempts=1))
+    # Recollection would try to call the absent simulation worker.
+    gather(tmp_path, {"rollouts": 1}, 2, 1, None, None, None, "cpu")
+    rows = dataset(tmp_path, 2)
+    assert len(rows.datasets) == 3
+    assert len(rows) == 12
+    assert [int(rows[i][0][0, 0, 0, 0]) for i in (0, 4, 8)] == [0, 1, 2]
+    model = SkillPolicy()
+    sizes = []
+    model.register_forward_pre_hook(lambda m, args: sizes.append(len(args[0])))
+    fit(model, torch.optim.AdamW(model.parameters()), rows, 1, 5, False)
+    assert sizes == [5, 5, 2]

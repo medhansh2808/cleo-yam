@@ -13,7 +13,9 @@ bash train_student.sh
 
 The launcher activates the project environment. Monitor with
 `tail -f ~/cleo/cleo-yam/runs/pack02-student-v2.log`. The main run uses about
-2.4 GB for saved examples. Allow 3 GB of free disk or more. Six MuJoCo
+2.4 GB for saved examples. Allow 3 GB of free disk or more. Training
+memory-maps the saved chunks on the host and sends one mini-batch at a
+time to CUDA. Existing runs use the same checkpoint and chunk formats. Six MuJoCo
 workers simulate contacts and render via EGL. GPU utilization varies during
 collection. The parent runs the Pack02 teacher, CNN training and student
 inference on CUDA. Set `WORKERS=4` if needed. Running the same command after

@@ -3,6 +3,7 @@
 import numpy as np
 import torch
 from torch import nn
+from torch.utils.data import DataLoader
 
 from .ppo import summarize
 from .skill_views import XY_SCALE, anchors
@@ -115,32 +116,39 @@ def summary(trials):
 
 
 def fit(policy, optimizer, data, epochs, batch_size, initialize):
-    rgb, q, phase, xy, actions, weight = data
+    device = policy.center.device
     if initialize:
+        # Only combine the small phase and action columns, on the host.
+        phase = torch.cat([shard.tensors[2] for shard in data.datasets])
+        actions = torch.cat([shard.tensors[4] for shard in data.datasets])
         for p in range(4):
             a = actions[phase == p]
             policy.center[p] = a.mean(0)
             policy.scale[p] = a.std(0, unbiased=False).clamp(min=0.05)
-    targets = (actions - policy.center[phase]) / policy.scale[phase]
+    batches = DataLoader(
+        data, batch_size=batch_size, shuffle=True, pin_memory=device.type == "cuda"
+    )
     policy.train()
     for epoch in range(epochs):
-        losses = torch.zeros(2, device=phase.device)
-        for i in torch.randperm(len(phase), device=phase.device).split(batch_size):
+        losses = torch.zeros(2, device=device)
+        for rows in batches:
+            rgb, q, phase, xy, actions, weight = (t.to(device, non_blocking=True) for t in rows)
+            targets = (actions - policy.center[phase]) / policy.scale[phase]
             # Global exposure per camera. Preserve object identity and relative colors.
-            gain = torch.empty(len(i), 3, 1, 1, 1, device=phase.device).uniform_(0.88, 1.12)
-            images = (rgb[i].float() * gain).clamp(0, 255)
-            pred_xy, pred_a = policy(images, q[i], phase[i])
+            gain = torch.empty(len(phase), 3, 1, 1, 1, device=device).uniform_(0.88, 1.12)
+            images = (rgb.float() * gain).clamp(0, 255)
+            pred_xy, pred_a = policy(images, q, phase)
             errors = torch.stack(
-                [(pred_xy - xy[i]).square().mean(1), (pred_a - targets[i]).square().mean(1)]
+                [(pred_xy - xy).square().mean(1), (pred_a - targets).square().mean(1)]
             )
-            loss = ((4 * errors[0] + errors[1]) * weight[i]).mean()
+            loss = ((4 * errors[0] + errors[1]) * weight).mean()
             optimizer.zero_grad(set_to_none=True)
             loss.backward()
             nn.utils.clip_grad_norm_(policy.parameters(), 1.0, error_if_nonfinite=True)
             optimizer.step()
             losses += errors.detach().sum(1)
         if epoch == 0 or (epoch + 1) % 5 == 0 or epoch + 1 == epochs:
-            pos, act = (losses / len(phase)).sqrt().tolist()
+            pos, act = (losses / len(data)).sqrt().tolist()
             print(
                 f"Epoch {epoch + 1}/{epochs} train XY RMSE {pos * XY_SCALE * 1000:.2f} mm "
                 f"normalized action RMSE {act:.4f}",

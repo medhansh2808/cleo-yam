@@ -119,15 +119,18 @@ def gather(run, cfg, index, count, exchange, teacher, student, device):
         )
 
 
-def dataset(run, index, device):
+def dataset(run, index):
     import torch
+    from torch.utils.data import ConcatDataset, TensorDataset
 
-    # Concatenate on device to avoid keeping an additional full host copy.
+    # The saved chunks are CPU tensors. Map their storage without duplicating RGB
+    # across host RAM and VRAM. ConcatDataset only concatenates sample indices.
     shards = []
     for r in range(index + 1):
         for path in sorted(run.glob(f"data-{r:02d}-*.pt")):
-            shards.append(tuple(x.to(device) for x in load(path)["data"]))
-    return tuple(torch.cat(tensors) for tensors in zip(*shards, strict=True))
+            shard = torch.load(path, map_location="cpu", weights_only=True, mmap=True)
+            shards.append(TensorDataset(*shard["data"]))
+    return ConcatDataset(shards)
 
 
 def main():
@@ -226,14 +229,21 @@ def main():
             gather(run, cfg, index, a.workers, exchange, teacher, policy, a.device)
             for group in optimizer.param_groups:
                 group["lr"] = 0.00015 if index else 0.0005
+            data = dataset(run, index)
+            print(
+                f"Round {index} fitting {len(data)} saved decisions, "
+                f"batch {cfg['batch']} on {a.device}",
+                flush=True,
+            )
             fit(
                 policy,
                 optimizer,
-                dataset(run, index, a.device),
+                data,
                 cfg["fine_epochs"] if index else cfg["epochs"],
                 cfg["batch"],
                 index == 0,
             )
+            del data
             metrics = evaluate(
                 exchange, 1, 0, cfg["validation"], index, run / f"validation-{index:02d}.json"
             )
