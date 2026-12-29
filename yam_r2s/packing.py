@@ -121,13 +121,16 @@ class Packing:
             ]
         return np.clip(values, -3, 3).astype(np.float32)
 
+    def _advance(self, q):
+        self.env.step(q)
+
     def _move(self, goal, steps, hold=4):
         # Interpolate at the same 20 Hz as demonstrations. Never write qpos after reset.
         start = self.q
         for i in range(1, steps + hold + 1):
             t = min(1.0, i / steps)
             q = start + (goal - start) * (t * t * (3 - 2 * t))
-            self.env.step(q)
+            self._advance(q)
             self.steps += 1
             if self.trace is not None:
                 self.trace.append(q.copy())

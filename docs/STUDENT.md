@@ -219,3 +219,20 @@ For a future physical rollout, use KARMA's built-in rollout recorder. It
 shares readers with the policy and records camera videos, state and action
 in LeRobot format. The standalone preview requires exclusive camera access.
 The rehearsal server is scoped to MuJoCo.
+
+### KARMA timing rehearsal
+
+```bash
+python -m yam_r2s.yambox "$CKPT" "runs/karma-$(date +%s)" --rehearse 1 --karma-timing --video
+```
+
+This simulation option resamples the existing IK waypoint durations for 30 Hz,
+uses six targets per HTTP response with shorter tails at phase boundaries,
+and records the three original JPEGs per request in requests/trial-NNN/.
+The companion log.jsonl contains the measured simulation state, phase, input
+timestamp, decision flag and targets. MP4s use the simulated 30 Hz clock.
+The server plans once per phase and queues the targets. Request durations
+are wall times. The simulation pauses while waiting for the server, so inspect
+max_response_s against the nominal 0.2 s chunk duration. There is no real-time
+guarantee. Physical deployment still requires station-specific checks and a
+live motion adapter.

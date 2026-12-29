@@ -69,8 +69,20 @@ class Student:
         return xy, action[0].numpy()
 
 
+class KarmaTiming(Packing):
+    """Preserve waypoint durations at 30 Hz on the 500 Hz physics clock."""
+
+    def _move(self, goal, steps, hold=4):
+        super()._move(goal, round(steps * 1.5), round(hold * 1.5))
+
+    def _advance(self, q):
+        ticks = 1 / (30 * self.env.model.opt.timestep)
+        substeps = round((self.steps + 1) * ticks) - round(self.steps * ticks)
+        self.env.step(q, substeps=substeps)
+
+
 @contextmanager
-def rehearsal_client(student, simulation):
+def rehearsal_client(student, simulation, *, log=None):
     """One private loopback client per trial. The planner and scorer run in MuJoCo."""
 
     class Handler(BaseHTTPRequestHandler):
@@ -100,7 +112,7 @@ def rehearsal_client(student, simulation):
             )
 
         def do_POST(self):
-            if self.path != "/act" or simulation.done:
+            if self.path != "/act" or (simulation.done and not len(self.server.pending)):
                 return self.send_error(409)
             try:
                 size = int(self.headers["Content-Length"])
@@ -111,18 +123,50 @@ def rehearsal_client(student, simulation):
                     raise ValueError("Unexpected KARMA contract")
                 if np.shape(m["state"]) != (14,):
                     raise ValueError("Expected 14 state values")
-                frames = [decode_wire_frame(m[k]) for k in ("top_cam", "left_cam", "right_cam")]
-                xy, action = student.predict(frames, m["state"], simulation.phase, simulation.pick)
-                start = len(simulation.trace)
-                _, _, self.server.result = simulation.step(action, observed_xy=xy)
-                chunk = np.asarray(simulation.trace[start:]).reshape(-1, 14)
+                keys = ("top_cam", "left_cam", "right_cam")
+                frames = [decode_wire_frame(m[k]) for k in keys]
+                state_array(np.asarray(m["state"]).reshape(2, 7))
+                decision = not len(self.server.pending)
+                if decision:
+                    self.server.phase = simulation.phase
+                    xy, action = student.predict(
+                        frames, m["state"], simulation.phase, simulation.pick
+                    )
+                    start = len(simulation.trace)
+                    _, _, self.server.result = simulation.step(action, observed_xy=xy)
+                    self.server.pending = np.asarray(simulation.trace[start:]).reshape(-1, 14)
+                chunk = self.server.pending[:6] if log is not None else self.server.pending
                 if not len(chunk):
                     raise ValueError(f"No motion generated: {self.server.result}")
+                self.server.pending = self.server.pending[len(chunk) :]
+                if log is not None:
+                    n = self.server.n
+                    for key in keys:
+                        (log / f"{n:04d}_{key}.jpg").write_bytes(m[key].tobytes())
+                    with (log / "log.jsonl").open("a") as f:
+                        print(
+                            json_numpy.dumps(
+                                dict(
+                                    n=n,
+                                    timestamp=m["timestamp"],
+                                    phase=self.server.phase,
+                                    decision=decision,
+                                    q=m["state"].tolist(),
+                                    sent=chunk.tolist(),
+                                )
+                            ),
+                            file=f,
+                        )
+                    self.server.n += 1
             except Exception as exc:
                 return self.reply(400, dict(error=str(exc)))
             self.reply(200, dict(actions=chunk))
 
     with HTTPServer(("127.0.0.1", 0), Handler) as server, requests.Session() as session:
+        server.pending = []
+        server.n = 0
+        if log is not None:
+            log.mkdir(parents=True, exist_ok=False)
         session.trust_env = False
         client = MolmoActClient(
             f"http://127.0.0.1:{server.server_port}",
@@ -141,10 +185,12 @@ def rehearsal_client(student, simulation):
             thread.join()
 
 
-def rehearse(student, count, video_dir=None):
+def rehearse(student, count, video_dir=None, request_dir=None):
     # Independent plant consumes only the HTTP response. Require physical replay parity.
-    planner = Packing(student.layout)
-    plant = Packing(student.layout)
+    timing = KarmaTiming if request_dir else Packing
+    hz = 30 if request_dir else 20
+    planner = timing(student.layout)
+    plant = timing(student.layout)
     views = SkillViews(plant)
     trials = []
     try:
@@ -161,10 +207,16 @@ def rehearse(student, count, video_dir=None):
                     frames.append(views.renderer.render().copy())
                 return frames
 
-            recording = videos(video_dir / f"trial-{trial:03d}") if video_dir else nullcontext()
-            with recording as append, rehearsal_client(student, planner) as (client, server):
-                while not planner.done:
-                    phase = planner.phase
+            name = f"trial-{trial:03d}"
+            recording = videos(video_dir / name, fps=hz) if video_dir else nullcontext()
+            log = request_dir / name if request_dir else None
+            with (
+                recording as append,
+                rehearsal_client(student, planner, log=log) as (client, server),
+            ):
+                while not planner.done or len(server.pending):
+                    decision = not len(server.pending)
+                    phase = planner.phase if decision else server.phase
                     frames = render()
                     obs = BimanualObservation(*frames, plant.env.observe()["q"].ravel())
                     actions = client.infer(obs, "pack both bottles")
@@ -181,21 +233,32 @@ def rehearse(student, count, video_dir=None):
                                 frames,
                                 sim_time_s=plant.env.data.time,
                                 phase=phase,
-                                decision=step == 0,
+                                decision=decision and step == 0,
                                 q=plant.env.observe()["q"].ravel().tolist(),
                                 target=row.tolist(),
                             )
-                        plant.env.step(row.reshape(2, 7))
+                        plant._advance(row.reshape(2, 7))
+                        plant.steps += 1
+                    if len(server.pending):
+                        continue
                     np.testing.assert_allclose(
                         plant.env.data.qpos, planner.env.data.qpos, atol=1e-8, rtol=0
                     )
-                result = dict(trial=trial, phase_seconds=latencies, **server.result)
-                print(json.dumps(result), flush=True)
+                result = dict(trial=trial, **server.result)
+                result["request_seconds" if log else "phase_seconds"] = latencies
+                if log:
+                    result["requests"] = len(latencies)
+                    result["max_response_s"] = max(latencies)
+                print(
+                    json.dumps({k: v for k, v in result.items() if k != "request_seconds"}),
+                    flush=True,
+                )
                 trials.append(result)
     finally:
         views.renderer.close()
     return dict(
         mode="simulation",
+        control_hz=hz,
         episodes=count,
         successes=sum(t["success"] for t in trials),
         trials=trials,
@@ -248,7 +311,12 @@ def main():
     parser.add_argument(
         "--preview-seconds", type=int, help="Passive simultaneous RGB camera recording"
     )
+    parser.add_argument(
+        "--karma-timing", action="store_true", help="Rehearse 30 Hz chunks and log wire JPEGs"
+    )
     args = parser.parse_args()
+    if args.karma_timing and not args.rehearse:
+        parser.error("--karma-timing requires --rehearse")
     if args.video and not args.rehearse:
         parser.error("--video requires --rehearse")
     if args.preview_seconds is not None and (
@@ -266,7 +334,12 @@ def main():
         result = preview(student, args.cameras, args.output / "videos", args.preview_seconds)
         print(json.dumps(result))
     elif args.rehearse:
-        result = rehearse(student, args.rehearse, args.output / "videos" if args.video else None)
+        result = rehearse(
+            student,
+            args.rehearse,
+            args.output / "videos" if args.video else None,
+            args.output / "requests" if args.karma_timing else None,
+        )
         print(f"Simulation successes {result['successes']}/{args.rehearse}")
     else:
         if args.cameras:
