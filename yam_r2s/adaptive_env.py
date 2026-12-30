@@ -204,10 +204,13 @@ class AdaptivePacking(Packing):
             math.sin(yaw), math.cos(yaw), twist[3:], d.joint(TARGETS[i]).qvel[3:] * 0.1, pinch
         ]
         state = np.r_[proprio, objects[order].ravel(), context]
-        mu = [m.geom_friction[m.body_geomadr[k], 0] for k in idx[:4]]
+        mu = [m.geom_friction[m.body_geomadr[k], 0] if m.body_geomnum[k] else 0 for k in idx[:4]]
         critic = np.r_[state, m.body_mass[idx] * 10, mu]
         pose = (np.r_[xyz[1:3, :2].ravel(), xyz[4, :2], yaw] - CENTER) / SCALE
         aux = np.r_[vel[i + 1], pinch]
+        if self.layout.get("pack05"):
+            offsets = (xyz[1:3, :2] - d.site_xpos[:2, :2]) / 0.3
+            aux = np.r_[aux, offsets.ravel().clip(-1, 1)]
         return {
             k: np.asarray(v, dtype=np.float32)
             for k, v in dict(
@@ -283,7 +286,7 @@ class AdaptivePacking(Packing):
         gap = np.min(
             np.linalg.norm(d.xpos[ids, :2] - tcp[:2], axis=1) - self.dims[[0, 3], 1] * 0.04
         )
-        if tcp[2] < 0.30:
+        if tcp[2] < 0.30 and not self.layout.get("pack05"):
             self.min_clearance = min(self.min_clearance, float(gap))
             penalty += 0.012 * max(0.0, 1.0 - gap / 0.06)
         force = np.zeros(6)

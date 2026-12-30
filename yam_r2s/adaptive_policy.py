@@ -167,6 +167,11 @@ def loss_terms(model, data, mode, anchor):
         stats.update(
             imitation=imitation, position=position, yaw=angle, velocity=velocity, grasp=grasp
         )
+        if target.shape[-1] == 8:
+            wrist = F.smooth_l1_loss(aux[valid][:, 4:], target[:, 4:], beta=0.05)
+            stats["wrist_xy"] = wrist
+            if mode != "rl":
+                return imitation + 0.3 * wrist + 0.2 * velocity + 0.05 * grasp, stats
         if mode != "rl":
             return 6 * position + angle + imitation + 0.2 * velocity + 0.05 * grasp, stats
     else:

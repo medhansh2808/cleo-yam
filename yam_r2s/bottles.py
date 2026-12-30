@@ -199,6 +199,11 @@ def build_xml(layout, profiles=PROFILES, case=None):
     for name, xy in zip(PROFILES, layout["bottle_xy_m"], strict=True):
         body = ET.SubElement(world, "body", name=name, pos=numbers([*xy, 0.0005]))
         ET.SubElement(body, "freejoint", name=name)
+        if layout.get("pack05") and name in ("mixed", "guava"):
+            # Preserve Pack04 teacher state indexing without any distractor geometry.
+            body.set("gravcomp", "1")
+            ET.SubElement(body, "inertial", pos="0 0 0", mass="0.03", diaginertia=".001 .001 .001")
+            continue
         bottle(root, body, name, profiles)
         if case:
             for geom in body.findall("geom"):

@@ -41,6 +41,7 @@ def arguments():
         action="store_true",
         help="Fixed identities, high side grasps, bottle XY jitter only",
     )
+    p.add_argument("--pack05", action="store_true")
     p.add_argument("--run", type=Path)
     p.add_argument("--teacher", type=Path)
     p.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
@@ -68,6 +69,10 @@ def arguments():
     )
     p.add_argument("--test-set", type=int, default=1)
     a = p.parse_args()
+    if a.pack05:
+        if a.role != "student":
+            p.error("Pack05 uses the frozen Pack04 teacher")
+        a.pack04 = True
     vision = a.role == "student"
     for key, default in (
         ("batch", 8 if vision else 32),
@@ -162,6 +167,7 @@ def mode_at(cfg, index):
 def configuration(a):
     keys = (
         "pack04",
+        "pack05",
         "seed",
         "role",
         "updates",
@@ -187,6 +193,8 @@ def configuration(a):
             teacher=str(path.resolve()),
             teacher_update=expert["update"],
         )
+        if a.pack05:
+            cfg["layout"] = dict(cfg["layout"], pack05=True)
         save(a.run / "teacher.pt", expert)
     else:
         cfg["layout"] = json.loads(
@@ -196,14 +204,26 @@ def configuration(a):
     return cfg
 
 
-def restore(path, device):
+def make_model(cfg, device):
+    if cfg.get("pack05"):
+        from .pack05 import VisualStudent
+
+        return VisualStudent(cfg["layout"]).to(device)
     from .adaptive_policy import Student, Teacher
 
+    return (Student if cfg["role"] == "student" else Teacher)().to(device)
+
+
+def spec_for(cfg):
+    return "cleo.pack05-student/v1" if cfg.get("pack05") else SPECS[cfg["role"]]
+
+
+def restore(path, device):
     ckpt = load(path)
     role = ckpt["config"].get("role")
-    if role not in SPECS or ckpt["spec"] != SPECS[role]:
+    if role not in SPECS or ckpt["spec"] != spec_for(ckpt["config"]):
         raise ValueError("Expected an adaptive policy checkpoint")
-    model = (Student if role == "student" else Teacher)().to(device)
+    model = make_model(ckpt["config"], device)
     model.load_state_dict(ckpt["model"])
     model.eval()
     return model, ckpt
@@ -271,7 +291,7 @@ def evaluate(a, device):
 def train(a, device):
     import torch
 
-    from .adaptive_policy import Student, Teacher, chunks, optimize
+    from .adaptive_policy import chunks, optimize
     from .adaptive_rollout import collect, summarize
 
     run = a.run
@@ -280,20 +300,25 @@ def train(a, device):
         if (run / "config.json").exists()
         else configuration(a)
     )
-    if cfg.get("pack04", False) != a.pack04:
+    if cfg.get("pack04", False) != a.pack04 or cfg.get("pack05", False) != a.pack05:
         raise ValueError("Use a separate run directory for Pack04")
     if cfg["role"] != a.role:
         raise ValueError("Run belongs to another training stage")
     vision = cfg["role"] == "student"
     total = cfg["bc"] + cfg["dagger"] + cfg["rl"] if vision else cfg["updates"]
     torch.manual_seed(cfg["seed"])
-    model = (Student if vision else Teacher)().to(device)
+    model = make_model(cfg, device)
+    if a.pack05 and not (run / "latest.pt").exists():
+        source = load(run / "perception.pt")
+        if source["layout"] != cfg["layout"]:
+            raise ValueError("Wrong perception layout")
+        model.detector.load_state_dict(source["model"])
     teacher = restore(run / "teacher.pt", device)[0] if vision else None
     optimizer = torch.optim.AdamW(model.parameters(), lr=0.0003)
     start, best, level, hard, history = 1, None, 3 if vision else 0, [], []
     if (run / "latest.pt").exists():
         last = load(run / "latest.pt")
-        if last["spec"] != SPECS[a.role] or last["config"] != cfg:
+        if last["spec"] != spec_for(cfg) or last["config"] != cfg:
             raise ValueError("Checkpoint and configuration disagree")
         model.load_state_dict(last["model"])
         optimizer.load_state_dict(last["optimizer"])
@@ -307,6 +332,11 @@ def train(a, device):
     replay = []
     demonstrations = []
     with workers(cfg["layout"], a.workers, worker=worker) as exchange:
+        if a.pack05 and start == 1:
+            _, trials = collect(teacher, exchange, evaluation_cases(cfg, 12, 77, "lab"), a.workers)
+            print("Frozen teacher on two-bottle scenes", summarize(trials), flush=True)
+            if sum(t["success"] for t in trials) < 10:
+                raise RuntimeError("Inspect teacher failures before distillation")
         for index in range(start, total + 1):
             mode = mode_at(cfg, index)
             if not vision:
@@ -365,7 +395,7 @@ def train(a, device):
                 level += 1
                 history.clear()
             log = dict(update=index, mode=mode, level=level, train=metrics, losses=losses)
-            snapshot = dict(spec=SPECS[a.role], config=cfg, update=index, model=model.state_dict())
+            snapshot = dict(spec=spec_for(cfg), config=cfg, update=index, model=model.state_dict())
             if (
                 index == 1
                 or index % cfg["eval_every"] == 0

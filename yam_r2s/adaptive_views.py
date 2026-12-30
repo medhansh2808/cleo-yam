@@ -93,7 +93,12 @@ class Views:
 
 def worker(conn, layout, domain, conditioned):
     cv2.setNumThreads(1)
-    task = AdaptivePacking(layout)
+    if layout.get("pack05"):
+        from .pack05_views import Pair, PhotoViews
+
+        task = Pair(layout)
+    else:
+        task = AdaptivePacking(layout)
     views = None
 
     def observe():
@@ -115,7 +120,11 @@ def worker(conn, layout, domain, conditioned):
                 seed, scenario, vision, augment = data
                 task.begin(seed, scenario, textures=vision and augment)
                 if vision:
-                    views = Views(task, augment and task.case is not None)
+                    views = (
+                        PhotoViews(task, augment)
+                        if layout.get("pack05")
+                        else Views(task, augment and task.case is not None)
+                    )
                 result = observe()
             elif op == "step":
                 reward, info = task.step_policy(*data)

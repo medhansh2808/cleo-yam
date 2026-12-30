@@ -28,6 +28,7 @@ def collect(
         returns = np.zeros(len(group))
         errors = [[] for _ in group]
         trace = [[] for _ in group]
+        initial_pose = None
         hidden = np.zeros((len(group), HIDDEN), np.float32)
         obs = exchange(
             active, "reset", [(s, d, vision, mode != "eval" or d == "camera") for s, d in group]
@@ -55,6 +56,12 @@ def collect(
                 # Track the student's recurrent state during demonstrations as
                 # well, even though only teacher commands drive the simulator.
                 poses = stack("pose").cpu().numpy() if mode == "bc" else pose[:, 0].cpu().numpy()
+                if hasattr(model, "detector") and mode != "bc":
+                    # Reference the unobstructed observation throughout the static
+                    # pick. The recurrent motion corrections still see live cameras.
+                    if initial_pose is None:
+                        initial_pose = poses.copy()
+                    poses = initial_pose[active]
             else:
                 poses = stack("pose").cpu().numpy()
                 mu = model.act(stack("state"))
