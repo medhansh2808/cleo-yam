@@ -7,10 +7,10 @@ from pathlib import Path
 
 import numpy as np
 
-from .adaptive_env import ACTIONS, DOMAINS, LAB, STAGES
-from .adaptive_views import worker
-from .rollouts import workers
-from .train_skill import load, save, write
+from yam_r2s.simulation.adaptive_env import ACTIONS, DOMAINS, LAB, STAGES
+from yam_r2s.simulation.adaptive_views import worker
+from yam_r2s.training.checkpoints import load, save, write
+from yam_r2s.training.rollouts import workers
 
 SPECS = {"teacher": "cleo.adaptive-teacher/v1", "student": "cleo.adaptive-student/v1"}
 LEVELS = (
@@ -194,7 +194,7 @@ def configuration(a):
             teacher_update=expert["update"],
         )
         if a.pack05:
-            from .pack05_views import station_layout
+            from yam_r2s.simulation.pack05_views import station_layout
 
             cfg["layout"] = station_layout(cfg["layout"])
         save(a.run / "teacher.pt", expert)
@@ -208,10 +208,10 @@ def configuration(a):
 
 def make_model(cfg, device):
     if cfg.get("pack05"):
-        from .pack05 import VisualStudent
+        from yam_r2s.training.pack05 import VisualStudent
 
         return VisualStudent(cfg["layout"]).to(device)
-    from .adaptive_policy import Student, Teacher
+    from yam_r2s.training.adaptive_policy import Student, Teacher
 
     return (Student if cfg["role"] == "student" else Teacher)().to(device)
 
@@ -245,7 +245,7 @@ def paired_outcomes(policy, variant):
 
 
 def evaluate(a, device):
-    from .adaptive_rollout import collect, summarize
+    from yam_r2s.training.adaptive_rollout import collect, summarize
 
     model, ckpt = restore(a.checkpoint, device)
     cfg = ckpt["config"]
@@ -293,8 +293,8 @@ def evaluate(a, device):
 def train(a, device):
     import torch
 
-    from .adaptive_policy import chunks, optimize
-    from .adaptive_rollout import collect, summarize
+    from yam_r2s.training.adaptive_policy import chunks, optimize
+    from yam_r2s.training.adaptive_rollout import collect, summarize
 
     run = a.run
     cfg = (
@@ -307,7 +307,7 @@ def train(a, device):
     if cfg["role"] != a.role:
         raise ValueError("Run belongs to another training stage")
     if a.pack05:
-        from .pack05_views import station_layout
+        from yam_r2s.simulation.pack05_views import station_layout
 
         if cfg["layout"] != station_layout(cfg["layout"]):
             raise ValueError("Station changed. Use a fresh RUN_DIR.")

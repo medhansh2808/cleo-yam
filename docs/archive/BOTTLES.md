@@ -10,14 +10,14 @@ After [setup](../RECONSTRUCTION.md#setup), from the repository root, use a new o
 
 ```bash
 source activate.sh
-python -m yam_r2s.bottles outputs/four --layout examples/bottles.json
+python -m yam_r2s.simulation.bottles outputs/four --layout examples/bottles.json
 python -m pytest tests/test_bottles.py -q
 ```
 
 For an interactive desktop preview with both arms holding their initial targets, run the following in a graphical session. Close the window to exit.
 
 ```bash
-MUJOCO_GL=glfw python -m yam_r2s.bottles "outputs/view-$(date +%s)" --layout examples/bottles.json --view
+MUJOCO_GL=glfw python -m yam_r2s.simulation.bottles "outputs/view-$(date +%s)" --layout examples/bottles.json --view
 ```
 
 Each build writes scene.xml, layout.json, three camera renders and validation.json. The generated XML uses local mesh paths. Reset MuJoCo to keyframe `capture` for the fitted pose. The Python environment handles this pose automatically.
@@ -28,11 +28,11 @@ The public layout contains the derived geometry, estimated joint states and intr
 
 ```bash
 CAP=../cleo-capture/captures
-python -m yam_r2s.bottles "outputs/fit-$(date +%s)" --pair \
+python -m yam_r2s.simulation.bottles "outputs/fit-$(date +%s)" --pair \
   "$CAP/bottles_20261228_171034" "$CAP/bottles_20261228_171520"
 ```
 
-The [fitter](../../yam_r2s/bottle_fit.py) uses this particular 640×480 pair. Re-annotate the table patch, rim and wrist landmarks for a different setup. It estimates the tabletop from a clear region, subtracts depth backgrounds, finds four connected components and refines each horizontal bottle centre against the projected silhouette. The estimated top-camera transform sets the origin on the tabletop beneath the optical centre, with X forward, Y left and Z up. The top fit uses the measured intrinsics and assumes zero distortion. Wrist camera assignment is inferred from visible objects. Wrist renders use pinhole intrinsics and nominal I2RT mounts. Lens distortion and the lack of measured joint states limit wrist alignment. The fitted joint angles are simulation seeds only.
+The [fitter](../../yam_r2s/reconstruction/bottle_fit.py) uses this particular 640×480 pair. Re-annotate the table patch, rim and wrist landmarks for a different setup. It estimates the tabletop from a clear region, subtracts depth backgrounds, finds four connected components and refines each horizontal bottle centre against the projected silhouette. The estimated top-camera transform sets the origin on the tabletop beneath the optical centre, with X forward, Y left and Z up. The top fit uses the measured intrinsics and assumes zero distortion. Wrist camera assignment is inferred from visible objects. Wrist renders use pinhole intrinsics and nominal I2RT mounts. Lens distortion and the lack of measured joint states limit wrist alignment. The fitted joint angles are simulation seeds only.
 
 The local fit also writes a labelled table-frame cloud and alignment.png. The strip shows the captured overhead image, simulation and mask comparison. Green marks agreement, orange measured foreground alone and blue simulation alone. [Fit metrics](../evidence/bottles-fit.json) use that same overhead image. Bottle IoU was 0.780 and mean absolute depth error was 13.6 mm across 20,522 overlapping bottle pixels. Neither metric covers the whole robot or verifies held-out accuracy. The two outer bottles are cropped. Reflective plastic, simplified profiles, opaque materials and imperfect depth edges all affect the comparison.
 
@@ -53,13 +53,13 @@ These are priors for this workcell. Object masses, fill levels, inertia, frictio
 
 ## Interface for the Cléo development loop
 
-The [Cléo](https://cleo.blog/) development agent can inspect world state and revise a teacher against a fixed scorer. A student receives camera arrays and robot state through the [policy boundary](../../yam_r2s/learning.py). Keep privileged geometry and scores out of student observations. The [PPO trainer](PPO.md) optimizes a privileged teacher for this scene. Automated agent iteration, demonstration collection at scale and transfer remain future work.
+The [Cléo](https://cleo.blog/) development agent can inspect world state and revise a teacher against a fixed scorer. A student receives camera arrays and robot state through the [policy boundary](../../yam_r2s/training/learning.py). Keep privileged geometry and scores out of student observations. The [PPO trainer](PPO.md) optimizes a privileged teacher for this scene. Automated agent iteration, demonstration collection at scale and transfer remain future work.
 
 ```python
 import json
 from pathlib import Path
-from yam_r2s.bottles import PairGoal, build_xml
-from yam_r2s.station import Env
+from yam_r2s.simulation.bottles import PairGoal, build_xml
+from yam_r2s.simulation.station import Env
 
 layout = json.loads(Path("examples/bottles.json").read_text())
 env = Env(build_xml(layout), layout["q"])

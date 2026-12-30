@@ -8,7 +8,7 @@ ROOT = Path(__file__).parents[1] / "examples"
 
 
 def test_layout_support_and_coverage():
-    from yam_r2s.pack05_views import CaptureObjects, Pair, sample_xy, station_layout
+    from yam_r2s.simulation.pack05_views import CaptureObjects, Pair, sample_xy, station_layout
 
     layout = station_layout(json.loads((ROOT / "bottles.json").read_text()))
     xy = np.array([sample_xy(layout, j, 0.020) for j in range(500)])
@@ -53,7 +53,7 @@ def test_profile_crop():
 
 def test_recover_carton_pose():
     pytest.importorskip("scipy")
-    from yam_r2s.fit_pack05 import fit_box, project, rim
+    from yam_r2s.reconstruction.fit_pack05 import fit_box, project, rim
 
     layout = json.loads((ROOT / "station05/station.json").read_text())
     T = np.array(layout["top_pose"])
@@ -66,7 +66,7 @@ def test_recover_carton_pose():
 
 def test_blank_overhead_rejected():
     torch = pytest.importorskip("torch")
-    from yam_r2s.pack05 import Detector
+    from yam_r2s.training.pack05 import Detector
 
     model = Detector(json.loads((ROOT / "station05/station.json").read_text()))
     with pytest.raises(ValueError, match="flat overhead"):

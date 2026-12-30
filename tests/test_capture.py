@@ -8,8 +8,8 @@ import pyrealsense2 as rs
 import pytest
 from openpi_control.protocol import JOINT_STRUCT
 
-from yam_r2s.capture import read_frame, rectify, sample, stationary
-from yam_r2s.recording import ROLES, SIDES, Stop
+from yam_r2s.reconstruction.capture import read_frame, rectify, sample, stationary
+from yam_r2s.reconstruction.recording import ROLES, SIDES, Stop
 
 
 def software_frame():
@@ -109,8 +109,8 @@ def test_passive_telemetry():
 
 
 def test_camera_only_and_bind(monkeypatch, tmp_path):
-    from yam_r2s import capture
-    from yam_r2s.recording import write_json
+    from yam_r2s.reconstruction import capture
+    from yam_r2s.reconstruction.recording import write_json
 
     frame = software_frame()
     closed = []
@@ -154,7 +154,7 @@ def test_camera_only_and_bind(monkeypatch, tmp_path):
 def test_passive_burst_closes_resources(monkeypatch):
     import time
 
-    from yam_r2s import capture
+    from yam_r2s.reconstruction import capture
 
     closed = []
     frame = software_frame()
@@ -202,7 +202,7 @@ def test_passive_burst_closes_resources(monkeypatch):
 
 
 def test_static_burst_discards_skew_and_stops_on_persistent_skew(monkeypatch):
-    from yam_r2s import capture
+    from yam_r2s.reconstruction import capture
 
     def pair(n):
         return SimpleNamespace(metadata={key: {"number": n} for key in ("color", "depth")})

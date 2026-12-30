@@ -10,7 +10,7 @@ torch = pytest.importorskip("torch")
 
 
 def test_gae():
-    from yam_r2s.ppo import advantages
+    from yam_r2s.training.ppo import advantages
 
     np.testing.assert_allclose(advantages([0, 1], [0.3, 0.2], 0.9, 1.0), [0.6, 0.8])
     np.testing.assert_allclose(advantages([1], [0.8]), [0.2])
@@ -22,7 +22,16 @@ def test_cpu_train_resume_eval(tmp_path):
 
     def cli(*args):
         subprocess.run(
-            [sys.executable, "-m", "yam_r2s.train", "--workers", "2", "--device", "cpu", *args],
+            [
+                sys.executable,
+                "-m",
+                "yam_r2s.legacy.train",
+                "--workers",
+                "2",
+                "--device",
+                "cpu",
+                *args,
+            ],
             check=True,
             env={**os.environ, "CUDA_VISIBLE_DEVICES": ""},
             timeout=180,

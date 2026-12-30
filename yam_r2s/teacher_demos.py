@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 import cv2
 import mujoco as mj
 
-from .adaptive_env import STAGES, AdaptivePacking
+from yam_r2s.simulation.adaptive_env import STAGES, AdaptivePacking
 
 
 def replay(task, trial, output):

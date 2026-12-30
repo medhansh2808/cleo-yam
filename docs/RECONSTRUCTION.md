@@ -79,8 +79,8 @@ The visible support rectangle can crop the real tabletop. Its assumed thickness 
 python - "$RUN" <<'PY'
 import sys
 from pathlib import Path
-from yam_r2s.pipeline import load_env
-from yam_r2s.learning import rollout, save_demo, transitions
+from yam_r2s.reconstruction.pipeline import load_env
+from yam_r2s.training.learning import rollout, save_demo, transitions
 
 def close_jaws(obs):
     goal = obs["q"].copy()
@@ -106,6 +106,6 @@ Run the [two-block handoff test](../tests/test_station.py) after setup.
 python -m pytest tests/test_station.py::test_teacher_rescues_stalled_student -q
 ```
 
-In [`correction_rollout`](../yam_r2s/learning.py), the student receives joint state and requested camera arrays. A task-specific detector reads the simulator state. Once it flags a failure, the teacher acts from that same state through the end of the episode. Physics continues uninterrupted. In the test, both blocks remain on the table until the teacher intervenes at 0.30 s. The test checks both objects rise by more than 35 mm and settle after release.
+In [`correction_rollout`](../yam_r2s/training/learning.py), the student receives joint state and requested camera arrays. A task-specific detector reads the simulator state. Once it flags a failure, the teacher acts from that same state through the end of the episode. Physics continues uninterrupted. In the test, both blocks remain on the table until the teacher intervenes at 0.30 s. The test checks both objects rise by more than 35 mm and settle after release.
 
 Save a mixed episode with `save_demo(..., student="student_id")`. Its `yam.correction/v1` manifest names both actors, and `teacher_active` records which actions the teacher executed. Use `transitions(folder)` for the full trace and `transitions(folder, teacher_only=True)` for correction examples. A mixed episode with no takeover contributes zero correction examples. A teacher action alone does not establish task success.

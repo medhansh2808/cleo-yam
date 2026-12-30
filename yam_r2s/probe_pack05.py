@@ -7,9 +7,9 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .pack05 import Detector
-from .pack05_views import Pair, PhotoViews
-from .train_skill import load
+from yam_r2s.simulation.pack05_views import Pair, PhotoViews
+from yam_r2s.training.checkpoints import load
+from yam_r2s.training.pack05 import Detector
 
 
 class ShiftPair(Pair):

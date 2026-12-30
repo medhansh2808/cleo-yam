@@ -6,12 +6,12 @@ run=runs/yambox-$(date +%s)
 case "${1:-}" in
   rehearse)
     source activate.sh
-    exec python -m yam_r2s.rehearse_server "$ckpt" "$run"
+    exec python -m yam_r2s.legacy.rehearse_server "$ckpt" "$run"
     ;;
   serve)
     source activate.sh
-    python -m yam_r2s.yambox "$ckpt" "$run" --cameras 243622071623 409122274921 352122271723
-    exec python -m yam_r2s.serve_student "$ckpt" "$run/capture" "$run/inference" --state-from-rollout
+    python -m yam_r2s.legacy.yambox "$ckpt" "$run" --cameras 243622071623 409122274921 352122271723
+    exec python -m yam_r2s.legacy.serve_student "$ckpt" "$run/capture" "$run/inference" --state-from-rollout
     ;;
   rollout)
     if pgrep -af -- '--topic_state[ =]openpi\.'; then

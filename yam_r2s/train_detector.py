@@ -6,10 +6,10 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .adaptive_env import SCALE
-from .pack05 import Detector
-from .pack05_views import CaptureObjects, Pair, PhotoViews, station_layout
-from .train_skill import load, save
+from yam_r2s.simulation.adaptive_env import SCALE
+from yam_r2s.simulation.pack05_views import CaptureObjects, Pair, PhotoViews, station_layout
+from yam_r2s.training.checkpoints import load, save
+from yam_r2s.training.pack05 import Detector
 
 
 def examples(layout, n, seed, *, photos=False):

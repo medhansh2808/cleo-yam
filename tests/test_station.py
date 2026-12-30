@@ -2,8 +2,10 @@ import numpy as np
 import pytest
 from r2s2r.real2sim.calibration.extrinsics import make_pose
 
-from yam_r2s.fixtures import truth
-from yam_r2s.learning import (
+from yam_r2s.reconstruction.fixtures import truth
+from yam_r2s.reconstruction.recording import SIDES
+from yam_r2s.simulation.station import Chain, Env, Physics, scene_xml
+from yam_r2s.training.learning import (
     correction_rollout,
     policy_teacher,
     rollout,
@@ -11,8 +13,6 @@ from yam_r2s.learning import (
     tracking_error,
     transitions,
 )
-from yam_r2s.recording import SIDES
-from yam_r2s.station import Chain, Env, Physics, scene_xml
 
 
 @pytest.fixture(scope="module")

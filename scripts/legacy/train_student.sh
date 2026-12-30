@@ -20,5 +20,5 @@ else
         --rounds 4 --rollouts 512 --fine-epochs 6
         --validation 100 --episodes 500)
 fi
-python -u -m yam_r2s.train_skill "${mode[@]}" --device "$device" --workers "$workers" \
+python -u -m yam_r2s.legacy.train_skill "${mode[@]}" --device "$device" --workers "$workers" \
     2>&1 | tee -a "$run.log"

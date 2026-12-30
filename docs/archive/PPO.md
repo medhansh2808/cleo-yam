@@ -11,7 +11,7 @@ Run from the project root on Linux x86-64. Setup uses Git and uv. If uv is missi
 ```bash
 bash setup_rl.sh cu128
 source activate.sh
-python -u -m yam_r2s.train --device cuda --run runs/pack01 \
+python -u -m yam_r2s.legacy.train --device cuda --run runs/pack01 \
   --workers 8 --updates 30 --batch 24 --eval-every 3 --eval-episodes 8
 ```
 
@@ -23,7 +23,7 @@ To resume from the last complete update, specify the run directory. The checkpoi
 
 ```bash
 source activate.sh
-python -u -m yam_r2s.train --device cuda --resume runs/pack01 --workers 8
+python -u -m yam_r2s.legacy.train --device cuda --resume runs/pack01 --workers 8
 ```
 
 ## Evaluate and watch
@@ -32,23 +32,23 @@ The evaluation command uses a separate deterministic seed range. Use a new filen
 
 ```bash
 source activate.sh
-python -m yam_r2s.train --device cuda --evaluate runs/pack01/best.pt \
+python -m yam_r2s.legacy.train --device cuda --evaluate runs/pack01/best.pt \
   --episodes 100 --workers 8 --report runs/pack01/test.json
-python -m yam_r2s.replay runs/pack01/best.pt runs/pack01/nominal.mp4
+python -m yam_r2s.legacy.replay runs/pack01/best.pt runs/pack01/nominal.mp4
 ```
 
 ## Learned actions and physics
 
-[The policy](../../yam_r2s/ppo.py) has separate actor and critic networks with two 64-unit tanh layers and phase-specific outputs. Each episode has up to four policy decisions. Inputs include phase, object displacements and up axes, gripper-to-target offsets, openings and grasp parameters. A diagonal Gaussian produces four latent actions per decision. A tanh transform bounds the actions. PPO uses the latent probability ratio, clipping at 0.2, GAE with gamma 0.99 and lambda 0.95 per decision, and up to eight epochs with a KL cutoff.
+[The policy](../../yam_r2s/training/ppo.py) has separate actor and critic networks with two 64-unit tanh layers and phase-specific outputs. Each episode has up to four policy decisions. Inputs include phase, object displacements and up axes, gripper-to-target offsets, openings and grasp parameters. A diagonal Gaussian produces four latent actions per decision. A tanh transform bounds the actions. PPO uses the latent probability ratio, clipping at 0.2, GAE with gamma 0.99 and lambda 0.95 per decision, and up to eight epochs with a KL cutoff.
 
 | Decision for each arm | PPO chooses | Controller supplies |
 | --- | --- | --- |
 | Pick | Grasp depth, lateral correction, height and jaw closure | Approach, close and lift 200 mm |
 | Transfer | XY offset in the moving carton, release height and transfer duration | Carry, lower, open, withdraw and return home |
 
-The [motion primitives](../../yam_r2s/packing.py) use YAM inverse kinematics and interpolate joint commands at 20 Hz. All object motion after reset comes from MuJoCo contact dynamics. There are no demonstrations or scripted successful actions in the optimizer. The arm order, grasp orientation, approach and motion sequence are programmed. This is a task-specific teacher with strong geometric priors.
+The [motion primitives](../../yam_r2s/simulation/packing.py) use YAM inverse kinematics and interpolate joint commands at 20 Hz. All object motion after reset comes from MuJoCo contact dynamics. There are no demonstrations or scripted successful actions in the optimizer. The arm order, grasp orientation, approach and motion sequence are programmed. This is a task-specific teacher with strong geometric priors.
 
-Reward includes pinch, lift, upright carry, placement, proximity to separated locations inside the carton, and a bonus for pair success. There are penalties for disturbed distractors and failed episodes. The separate [placement evaluator](../../yam_r2s/bottles.py) requires release, upright placement, carton floor support, clearance and 0.5 s of stability. Each target must also have both fingertip contacts at close and after a lift above 135 mm. Final distractor motion over 50 mm or an up-axis dot product below 0.95 disqualifies success. A shared carton remains free to move. Falls below the table and unreachable targets end the episode. Numerical failures abort the run.
+Reward includes pinch, lift, upright carry, placement, proximity to separated locations inside the carton, and a bonus for pair success. There are penalties for disturbed distractors and failed episodes. The separate [placement evaluator](../../yam_r2s/simulation/bottles.py) requires release, upright placement, carton floor support, clearance and 0.5 s of stability. Each target must also have both fingertip contacts at close and after a lift above 135 mm. Final distractor motion over 50 mm or an up-axis dot product below 0.95 disqualifies success. A shared carton remains free to move. Falls below the table and unreachable targets end the episode. Numerical failures abort the run.
 
 ## CPU reference experiment
 
@@ -57,9 +57,9 @@ The reference run used seed 42, PyTorch 2.8.0 CPU and MuJoCo 3.17.0. Each episod
 ```bash
 bash setup_rl.sh cpu
 source activate.sh
-python -m yam_r2s.train --device cpu --run runs/reference --workers 8 \
+python -m yam_r2s.legacy.train --device cpu --run runs/reference --workers 8 \
   --updates 12 --batch 24 --eval-every 3 --eval-episodes 8 --seed 42
-python -m yam_r2s.train --device cpu --evaluate runs/reference/best.pt \
+python -m yam_r2s.legacy.train --device cpu --evaluate runs/reference/best.pt \
   --workers 8 --episodes 100 --report runs/reference/test.json
 ```
 
@@ -71,7 +71,7 @@ Start a new run from an existing fixed-layout teacher. The old checkpoint remain
 
 ```bash
 source activate.sh
-python -u -m yam_r2s.train --run runs/pack02 --domain mixed \
+python -u -m yam_r2s.legacy.train --run runs/pack02 --domain mixed \
   --init-from runs/pack01/best.pt --device cuda --workers 8 \
   --batch 48 --updates 60 --eval-every 5 --eval-episodes 32
 ```
@@ -92,14 +92,14 @@ Compare the old and new checkpoints on matching cases (same training seed and so
 ```bash
 for run in pack01 pack02; do
   for domain in fixed mixed novel wide; do
-    python -m yam_r2s.train --evaluate "runs/$run/best.pt" --device cuda \
+    python -m yam_r2s.legacy.train --evaluate "runs/$run/best.pt" --device cuda \
       --domain "$domain" --workers 8 --episodes 100 --test-set 2 \
       --report "runs/$run/$domain-2.json"
   done
 done
 ```
 
-Inspect a failure with `python -m yam_r2s.replay runs/pack02/best.pt failure.mp4 --domain wide --seed SEED`, substituting the exact integer from that trial. Report files are never overwritten. New families can be added in [domains.py](../../yam_r2s/domains.py) as stacks of sections with end height, bottom radius and top radius in millimetres. Keep the held-out bank separate from training.
+Inspect a failure with `python -m yam_r2s.legacy.replay runs/pack02/best.pt failure.mp4 --domain wide --seed SEED`, substituting the exact integer from that trial. Report files are never overwritten. New families can be added in [domains.py](../../yam_r2s/simulation/domains.py) as stacks of sections with end height, bottom radius and top radius in millimetres. Keep the held-out bank separate from training.
 
 ### CPU pilot
 

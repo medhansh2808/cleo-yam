@@ -5,7 +5,7 @@ import mujoco as mj
 import numpy as np
 import pytest
 
-from yam_r2s.adaptive_env import (
+from yam_r2s.simulation.adaptive_env import (
     ACTIONS,
     CENTER,
     PRIVILEGED,
@@ -15,7 +15,7 @@ from yam_r2s.adaptive_env import (
     AdaptivePacking,
     wrist_ik,
 )
-from yam_r2s.adaptive_views import HEIGHT, WIDTH, Views
+from yam_r2s.simulation.adaptive_views import HEIGHT, WIDTH, Views
 from yam_r2s.train_adaptive import evaluation_cases, mode_at, paired_outcomes, training_cases
 
 LAYOUT = json.loads((Path(__file__).parents[1] / "examples/bottles.json").read_text())
@@ -112,8 +112,8 @@ def test_seed_splits_and_schedule():
 
 def test_student_uses_no_privileged_commands_and_training_updates():
     torch = pytest.importorskip("torch")
-    from yam_r2s.adaptive_policy import Student, Teacher, chunks, optimize
-    from yam_r2s.adaptive_rollout import collect
+    from yam_r2s.training.adaptive_policy import Student, Teacher, chunks, optimize
+    from yam_r2s.training.adaptive_rollout import collect
 
     torch.manual_seed(13)
     model = Student()
@@ -165,7 +165,7 @@ def test_paired_results_use_seeds():
 
 
 def test_pack04_fixed_assets_and_carton():
-    from yam_r2s.adaptive_env import LAB
+    from yam_r2s.simulation.adaptive_env import LAB
 
     task = AdaptivePacking(LAYOUT)
     model = task.env.model

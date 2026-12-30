@@ -8,8 +8,8 @@ import cv2
 import numpy as np
 import torch
 
-from .pack05 import Detector
-from .train_skill import load
+from yam_r2s.training.checkpoints import load
+from yam_r2s.training.pack05 import Detector
 
 
 def aligned_top(image, profile, layout):

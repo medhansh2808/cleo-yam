@@ -57,7 +57,7 @@ The offline fitter adapts the [station workflow from sahilapage](https://github.
 ```bash
 source activate.sh
 uv pip install --python .venv/bin/python scipy
-python -m yam_r2s.fit_pack05 \
+python -m yam_r2s.reconstruction.fit_pack05 \
   ../cleo-capture/captures/bottles_20261228_171034 \
   ../cleo-capture/captures/bottles_20261228_171520 \
   ~/Downloads/bottles_20261230_184401 runs/station05

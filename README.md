@@ -1,5 +1,11 @@
 # YAM Real2Sim2Real RL
 
+[![Offline simulation](https://github.com/medhansh2808/yam-real2sim2real-rl/actions/workflows/sim.yml/badge.svg?branch=main)](https://github.com/medhansh2808/yam-real2sim2real-rl/actions/workflows/sim.yml)
+![Python 3.12](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+![PyTorch 2.8](https://img.shields.io/badge/PyTorch-2.8-EE4C2C?logo=pytorch&logoColor=white)
+![MuJoCo 3.17](https://img.shields.io/badge/MuJoCo-3.17-167D73)
+[![Videos](https://img.shields.io/badge/Demos-4_videos-8250DF?logo=github)](https://github.com/medhansh2808/yam-real2sim2real-rl/releases/tag/demos-v1)
+
 Two I2RT YAM arms pack a maroon bottle and an orange bottle into a carton. We trained the controller in MuJoCo on one RTX 4090 with zero task-specific human demonstrations.
 
 <p align="center">
@@ -49,6 +55,17 @@ DEVICE=cuda WORKERS=6 bash train_pack05.sh
 The calibrated student packed both bottles in **64/64** simulated trials on the lab layout and **64/64** on the wider position distribution. These counts come from one training run. The [hardware videos](https://github.com/medhansh2808/yam-real2sim2real-rl/releases/tag/demos-v1) show selected trials. A physical success rate would require a complete trial log.
 
 The controller assumes the two known bottles and a carton near its fitted starting position. Moving the carton during execution can invalidate the initial estimate. The training commands reproduce the simulation workflow. Hardware deployment also requires a calibrated rig and a compatible KARMA adapter.
+
+## Code
+
+| Directory | Contents |
+|---|---|
+| [Reconstruction](yam_r2s/reconstruction/) | RealSense capture, calibration, scene fitting and validation |
+| [Simulation](yam_r2s/simulation/) | YAM station, bottle contacts, task stages and camera rendering |
+| [Training](yam_r2s/training/) | Teacher and student networks, PPO, rollouts and checkpoints |
+| [Earlier experiments](yam_r2s/legacy/) | Previous trainers and the Pack02 hardware adapter |
+
+The training and rendering commands in this guide run from the repository root. Python imports now follow the directory structure above.
 
 ## Credits
 

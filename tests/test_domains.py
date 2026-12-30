@@ -4,8 +4,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from yam_r2s.domains import EXTRA, HELD_OUT, TRAIN, radius, sample
-from yam_r2s.packing import N_FEATURES, Packing
+from yam_r2s.simulation.domains import EXTRA, HELD_OUT, TRAIN, radius, sample
+from yam_r2s.simulation.packing import N_FEATURES, Packing
 
 LAYOUT = json.loads((Path(__file__).parents[1] / "examples/bottles.json").read_text())
 

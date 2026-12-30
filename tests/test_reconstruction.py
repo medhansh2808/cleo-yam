@@ -5,13 +5,13 @@ import pytest
 from r2s2r.real2sim.assembly.silhouette import project
 from r2s2r.real2sim.calibration.extrinsics import make_pose, rodrigues
 
-from yam_r2s.calibration import calibrate, solve
-from yam_r2s.fixtures import fixture
-from yam_r2s.geometry import reconstruct
-from yam_r2s.pipeline import build, load_env
-from yam_r2s.recording import ROLES, Stop
-from yam_r2s.station import Env, scene_xml
-from yam_r2s.vision import compare, render
+from yam_r2s.reconstruction.calibration import calibrate, solve
+from yam_r2s.reconstruction.fixtures import fixture
+from yam_r2s.reconstruction.geometry import reconstruct
+from yam_r2s.reconstruction.pipeline import build, load_env
+from yam_r2s.reconstruction.recording import ROLES, Stop
+from yam_r2s.reconstruction.vision import compare, render
+from yam_r2s.simulation.station import Env, scene_xml
 
 
 @pytest.fixture(scope="module")

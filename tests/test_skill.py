@@ -11,8 +11,8 @@ torch = pytest.importorskip("torch")
 
 
 def test_no_privileged_student_inputs():
-    from yam_r2s.skill_policy import SkillPolicy, rollout
-    from yam_r2s.skill_views import SIZE, anchors
+    from yam_r2s.legacy.skill_policy import SkillPolicy, rollout
+    from yam_r2s.legacy.skill_views import SIZE, anchors
 
     layout = json.loads((Path(__file__).parents[1] / "examples/bottles.json").read_text())
     policy = SkillPolicy().eval()
@@ -46,8 +46,8 @@ def test_no_privileged_student_inputs():
 
 
 def test_train_correct_resume_and_evaluate(tmp_path):
-    from yam_r2s.ppo import Teacher
-    from yam_r2s.train_skill import load, seeds
+    from yam_r2s.legacy.train_skill import load, seeds
+    from yam_r2s.training.ppo import Teacher
 
     # The constant teacher here is the physical regression trajectory from test_packing.
     teacher = Teacher(True)
@@ -71,7 +71,7 @@ def test_train_correct_resume_and_evaluate(tmp_path):
 
     def cli(*args):
         subprocess.run(
-            [sys.executable, "-m", "yam_r2s.train_skill", "--workers", "1", *args],
+            [sys.executable, "-m", "yam_r2s.legacy.train_skill", "--workers", "1", *args],
             check=True,
             env={**os.environ, "CUDA_VISIBLE_DEVICES": "", "LP_NUM_THREADS": "1"},
             timeout=180,
@@ -116,8 +116,8 @@ def test_train_correct_resume_and_evaluate(tmp_path):
 
 
 def test_resume_gather_and_stream_saved_chunks(tmp_path):
-    from yam_r2s.skill_policy import SkillPolicy, fit
-    from yam_r2s.train_skill import dataset, gather, save
+    from yam_r2s.legacy.skill_policy import SkillPolicy, fit
+    from yam_r2s.legacy.train_skill import dataset, gather, save
 
     # Two complete rounds plus already collected data for the interrupted third fit.
     for r in range(3):
@@ -144,7 +144,7 @@ def test_resume_gather_and_stream_saved_chunks(tmp_path):
 
 
 def test_recording_probe_matches_policy_position():
-    from yam_r2s.skill_policy import SkillPolicy
+    from yam_r2s.legacy.skill_policy import SkillPolicy
 
     policy = SkillPolicy().eval()
     rgb = torch.randint(256, (4, 3, 3, 96, 96), dtype=torch.uint8)
@@ -155,7 +155,7 @@ def test_recording_probe_matches_policy_position():
 
 
 def test_depth_evidence_distinguishes_missing_depth_from_empty_table():
-    from yam_r2s.check_recording import support
+    from yam_r2s.legacy.check_recording import support
 
     center = np.array([0.5, 0.3])
     table = np.tile([0.5, 0.3, 0], (200, 1))

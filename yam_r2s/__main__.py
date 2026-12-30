@@ -8,9 +8,9 @@ from openpi_control import cameras
 from openpi_control.protocol import topics_for
 from r2s2r.real2sim.calibration import charuco, sheets
 
-from .calibration import NOMINAL, calibrate, corners
-from .pipeline import build
-from .recording import ROLES, SIDES, write_json
+from yam_r2s.reconstruction.calibration import NOMINAL, calibrate, corners
+from yam_r2s.reconstruction.pipeline import build
+from yam_r2s.reconstruction.recording import ROLES, SIDES, write_json
 
 
 def main():
@@ -55,7 +55,7 @@ def main():
         case "measure":
             write_json(args.json, sheets.printed(NOMINAL, {"A": args.mm}))
         case "capture":
-            from .capture import capture
+            from yam_r2s.reconstruction.capture import capture
 
             if args.out.exists():
                 p.error("Use a new stop directory")
@@ -73,7 +73,7 @@ def main():
                     found = corners(boards, detectors, batch)
                     print(role, "usable corners", {k: len(v["ids"]) for k, v in found.items()})
         case "bind":
-            from .capture import bind
+            from yam_r2s.reconstruction.capture import bind
 
             bind(args.folder, args.log, args.out)
         case "calibrate":
@@ -81,7 +81,7 @@ def main():
         case "build":
             print(json.dumps(build(args.calibration, args.scene, args.out, args.use), indent=2))
         case "synthetic":
-            from .fixtures import fixture
+            from yam_r2s.reconstruction.fixtures import fixture
 
             folder = args.out
             fixture(folder)

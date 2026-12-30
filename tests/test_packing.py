@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from yam_r2s.packing import N_FEATURES, Packing
+from yam_r2s.simulation.packing import N_FEATURES, Packing
 
 
 def test_complete_physical_rollout():

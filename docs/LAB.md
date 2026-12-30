@@ -41,7 +41,7 @@ python - "$LAB/print-check" <<'PY'
 from pathlib import Path
 import sys
 import cv2
-from yam_r2s.recording import Stop
+from yam_r2s.reconstruction.recording import Stop
 folder = Path(sys.argv[1])
 stop = Stop.load(folder, require_state=False)
 for role, frames in stop.frames.items():

@@ -12,8 +12,8 @@ import mujoco as mj
 import numpy as np
 import torch
 
-from .pack05_views import Pair, station_layout
-from .train_adaptive import restore
+from yam_r2s.simulation.pack05_views import Pair, station_layout
+from yam_r2s.train_adaptive import restore
 
 
 def rollout(task, policy, seed):

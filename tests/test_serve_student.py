@@ -12,7 +12,7 @@ pytest.importorskip("requests")
 
 
 def test_measured_trajectory_and_rejections(tmp_path):
-    from yam_r2s.serve_student import DEFAULT_CONTRACT, Episode, Plan, check_start
+    from yam_r2s.legacy.serve_student import DEFAULT_CONTRACT, Episode, Plan, check_start
 
     layout = json.loads((Path(__file__).parents[1] / "examples/bottles.json").read_text())
     q = np.array(layout["q"])
@@ -42,8 +42,8 @@ def test_measured_trajectory_and_rejections(tmp_path):
 
 
 def test_empty_and_swapped_images(tmp_path):
-    from yam_r2s.serve_student import Episode
-    from yam_r2s.skill_views import crop_windows
+    from yam_r2s.legacy.serve_student import Episode
+    from yam_r2s.legacy.skill_views import crop_windows
 
     layout = json.loads((Path(__file__).parents[1] / "examples/bottles.json").read_text())
     student = SimpleNamespace(windows=crop_windows(layout))

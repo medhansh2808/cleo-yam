@@ -6,10 +6,10 @@ import pytest
 
 torch = pytest.importorskip("torch")
 
-from yam_r2s.adaptive_env import PROPRIO  # noqa: E402
-from yam_r2s.pack05 import VisualStudent  # noqa: E402
-from yam_r2s.pack05_views import Pair  # noqa: E402
+from yam_r2s.simulation.adaptive_env import PROPRIO  # noqa: E402
+from yam_r2s.simulation.pack05_views import Pair  # noqa: E402
 from yam_r2s.train_detector import examples  # noqa: E402
+from yam_r2s.training.pack05 import VisualStudent  # noqa: E402
 
 LAYOUT = dict(
     json.loads((Path(__file__).parents[1] / "examples/bottles.json").read_text()), pack05=True

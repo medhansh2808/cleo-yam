@@ -4,8 +4,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from yam_r2s.bottles import PairGoal, build_xml, score_frame
-from yam_r2s.station import Env
+from yam_r2s.simulation.bottles import PairGoal, build_xml, score_frame
+from yam_r2s.simulation.station import Env
 
 PAIR = ("maroon", "orange")
 
