@@ -69,4 +69,5 @@ The training and rendering commands in this guide run from the repository root. 
 
 ## Credits
 
-[Cléo](https://cleo.blog/) inspired the teacher–student development workflow. The station uses I2RT robot assets and KARMA camera and state interfaces. Ora's [measurement notes](https://github.com/Dimios45/ora-rl/tree/f9ebb3dd7645fe109f034e9c8078a1756085800b) supplied geometry priors. [Sahil's workcell reconstruction](https://github.com/sahilapage/yam-real2sim2real) informed the marker-free fit. [InSpatio-R2S2R](https://github.com/inspatio/InSpatio-R2S2R) supplies calibration and silhouette utilities for the RGB-D reconstruction tools. See [component sources and revisions](docs/RECONSTRUCTION.md#what-was-reused) and [earlier experiments](docs/archive/).
+- [Cléo](https://cleo.blog/) inspired the teacher–student development workflow.
+- [KARMA](https://github.com/SRA-VJTI/karma) provides camera access, robot state and hardware control.
