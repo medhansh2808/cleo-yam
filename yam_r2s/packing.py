@@ -54,6 +54,9 @@ class Packing:
             for side in ("left", "right")
         ]
 
+    def _sample(self, seed):
+        return sample(self.layout, seed, self.domain)
+
     def reset(self, seed, jitter, record=False):
         """Jitter XY only at reset. Keep the estimated joint and jaw state."""
         if not 0 <= jitter <= 0.020:
@@ -62,7 +65,7 @@ class Packing:
             # Only reject penetrations at reset. Retain all execution failures.
             for retry in range(12):
                 trial_seed = seed if retry == 0 else [seed, retry]
-                profiles, self.case = sample(self.layout, trial_seed, self.domain)
+                profiles, self.case = self._sample(trial_seed)
                 self.case["reset_retries"] = retry
                 spec = dict(
                     self.layout,

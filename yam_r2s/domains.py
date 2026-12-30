@@ -39,7 +39,7 @@ def radius(parts):
     return max(max(a, b) for _, a, b, _ in parts) / 1000
 
 
-def sample(layout, seed, domain):
+def sample(layout, seed, domain, *, spread=False):
     """Build a case from a seed. Reject overlapping and unsupported starts only."""
     if domain not in DOMAINS[1:]:
         raise ValueError("Expected randomized domain")
@@ -74,12 +74,13 @@ def sample(layout, seed, domain):
             friction=friction,
         )
     radii = np.array([radius(parts) for _, parts, _ in profiles.values()])
-    extent = 0.100 if wide else 0.050
+    extent = 0.100 if wide else (0.075 if spread else 0.050)
+    degrees = 30 if wide else (22 if spread else 15)
     centers = np.array(layout["bottle_xy_m"])
     for attempt in range(1, 257):
         xy = centers + rng.uniform(-extent, extent, (4, 2))
         box = np.array(layout["bin_xy_m"]) + rng.uniform(-extent, extent, 2)
-        yaw = layout["bin_yaw_rad"] + np.deg2rad(rng.uniform(-1, 1) * (30 if wide else 15))
+        yaw = layout["bin_yaw_rad"] + np.deg2rad(rng.uniform(-1, 1) * degrees)
         c, s = np.cos(yaw), np.sin(yaw)
         rot = np.array([[c, -s], [s, c]])
         # Table bounds in build_xml. Check all corners and all footprint pairs.

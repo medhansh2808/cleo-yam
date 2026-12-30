@@ -128,6 +128,38 @@ def carton(body):
         )
 
 
+def _surface_textures(root, world, seed):
+    """Add visual-only materials to the table and bottle labels."""
+    rng = np.random.default_rng([seed, 805])
+    asset = root.find("asset")
+    for label in ("table", "bottles"):
+        shade = rng.uniform(0.79, 0.97)
+        ET.SubElement(
+            asset,
+            "texture",
+            name=label,
+            type="2d",
+            builtin="checker",
+            width="64",
+            height="64",
+            rgb1="1 1 1",
+            rgb2=numbers([shade] * 3),
+        )
+        repeat = rng.uniform(2, 10, 2)
+        ET.SubElement(
+            asset,
+            "material",
+            name=label,
+            texture=label,
+            texrepeat=numbers(repeat),
+            specular=str(rng.uniform(0.02, 0.35)),
+        )
+    world.find("geom[@name='table']").set("material", "table")
+    for name in PROFILES:
+        for geom in world.find(f"body[@name='{name}']").findall("geom"):
+            geom.set("material", "bottles")
+
+
 def build_xml(layout, profiles=PROFILES, case=None):
     if layout["spec"] != "cleo.bottles/v1":
         raise ValueError("Unexpected layout")
@@ -184,6 +216,8 @@ def build_xml(layout, profiles=PROFILES, case=None):
     if case:
         for geom in body.findall("geom"):
             geom.set("mass", str(float(geom.get("mass")) * case["carton_mass_kg"] / 0.140))
+    if case and "texture_seed" in case:
+        _surface_textures(root, world, case["texture_seed"])
     return ET.tostring(root, encoding="unicode")
 
 

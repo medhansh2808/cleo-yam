@@ -45,7 +45,7 @@ def _worker(conn, layout, domain, conditioned):
 
 
 @contextmanager
-def workers(layout, count, domain="fixed", conditioned=False):
+def workers(layout, count, domain="fixed", conditioned=False, *, worker=_worker):
     ctx = mp.get_context("spawn")
     processes = []
     pipes = []
@@ -66,7 +66,7 @@ def workers(layout, count, domain="fixed", conditioned=False):
     try:
         for _ in range(count):
             parent, child = ctx.Pipe()
-            p = ctx.Process(target=_worker, args=(child, layout, domain, conditioned), daemon=True)
+            p = ctx.Process(target=worker, args=(child, layout, domain, conditioned), daemon=True)
             p.start()
             child.close()
             pipes.append(parent)
