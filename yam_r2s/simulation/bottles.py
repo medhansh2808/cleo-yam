@@ -13,7 +13,7 @@ from yam_r2s.reconstruction.recording import ROLES, SIDES, write_json
 from yam_r2s.reconstruction.vision import render
 from yam_r2s.simulation.station import Chain, Env, body_pose, numbers, scene_xml
 
-# Approximate solids from the Dimios45 YAM measurement sheet and Tropicana estimates.
+# Approximate bottle solids based on published measurements and shape estimates.
 # Segment end height, bottom radius, top radius and colour key, in mm.
 PET = [
     (93, 33, 33, 0),

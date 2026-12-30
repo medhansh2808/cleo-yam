@@ -52,7 +52,7 @@ Check paired successes and approach error. The zero variant still uses detected 
 
 The launcher reads the fitted parameters in [station.json](../examples/station05/station.json). Both the detector and the packing workers use this file. No raw photographs, refit or SciPy install is required on the training host. Pack04 keeps its original scene. Do not resume a run from a previous calibration.
 
-The offline fitter adapts the [station workflow from sahilapage](https://github.com/sahilapage/yam-real2sim2real/tree/fe57116d6ef655ec0fbf01f1dcc799da4358f38e/real2sim). It uses our own RGB-D frames and robot model. On the laptop, regenerate the fit from the three original recordings as follows.
+The offline fitter uses RGB-D frames and the robot model to estimate the station layout. To reproduce the fit, run the following command with the three original recordings.
 
 ```bash
 source activate.sh

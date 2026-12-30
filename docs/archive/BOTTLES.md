@@ -38,7 +38,7 @@ The local fit also writes a labelled table-frame cloud and alignment.png. The st
 
 ## Dimensions and assumptions
 
-Dimios45's [measurement sheet](https://github.com/Dimios45/ora-rl/blob/f9ebb3dd7645fe109f034e9c8078a1756085800b/scripts/real2sim/measurements.md), [bottle fit](https://github.com/Dimios45/ora-rl/blob/f9ebb3dd7645fe109f034e9c8078a1756085800b/scripts/real2sim/SIM.md) and [Tropicana scene](https://github.com/Dimios45/ora-rl/blob/f9ebb3dd7645fe109f034e9c8078a1756085800b/ora_tropicana_scene/README.md) provide dimensions and starting assumptions. The [upstream XML](https://github.com/Dimios45/ora-rl/blob/f9ebb3dd7645fe109f034e9c8078a1756085800b/ora_tropicana_scene/scene.xml) informs the base offsets relative to the overhead camera. No upstream controller, checkpoint or recorded actions are required.
+The model uses published dimensions and scene estimates as initial values. The base offsets are relative to the overhead camera.
 
 | Item | Model value |
 | --- | --- |
