@@ -189,8 +189,7 @@ publishers. The report includes first-pick predictions only with measured
 state and depth support for both targets. A tall object can trigger the depth
 check regardless of identity. Review the saved capture and report.json.
 Use `--recording PATH_TO_CAPTURE` to rerun the static check offline.
-All physical observations are read-only. The HTTP server exists only inside
-the simulation rehearsal.
+The yambox observation commands above are read-only. Their rehearsal server runs inside simulation.
 
 ### Video recording
 
@@ -234,5 +233,32 @@ timestamp, decision flag and targets. MP4s use the simulated 30 Hz clock.
 The server plans once per phase and queues the targets. Request durations
 are wall times. The simulation pauses while waiting for the server, so inspect
 max_response_s against the nominal 0.2 s chunk duration. There is no real-time
-guarantee. Physical deployment still requires station-specific checks and a
-live motion adapter.
+guarantee. Physical deployment still requires station-specific checks and
+validation of the adapter below.
+
+## Experimental Pack02 standalone adapter
+
+This adapter only accepts the original four-phase skill student. Pack03 requires
+a separate recurrent controller with velocity inputs and a different action space.
+Run from the Cléo checkout after YAMBOX setup with the Pack02 checkpoint above.
+
+- `bash student_yambox.sh rehearse` runs the actual loopback client and server
+  against a simulated plant at half speed. This is one synthetic case.
+- `bash student_yambox.sh serve` captures static RGB-D sequentially and serves
+  one episode on localhost port 8202. Keep the workcell stationary. The camera
+  report lacks measured arm state by design. The server checks this on the
+  first three rollout requests, returning the first measured position while
+  checking stability. Other scene issues prevent startup. Start within five minutes.
+- **Hardware motion** — `bash student_yambox.sh rollout` in another terminal
+  invokes the installed KARMA CLI after confirmation. Only use after verifying
+  calibration, camera roles, CAN mapping, starting pose, clear paths including
+  parking, physical stop and station supervision. No other arm controller may run.
+  KARMA can energize before inference and park on exit or error. The server
+  cannot stop queued moves. A failed check blocks further responses. Restart
+  with a new reference each episode.
+
+KARMA records the rollout at a requested 30 Hz. The server logs request JPEGs
+and proposed targets at the lower request rate in runs/yambox-*/inference.
+The server plans once per phase and checks tracking at chunk boundaries.
+Depth support cannot establish bottle identity. Pose tolerances and image
+thresholds are experimental. No physical performance has been measured.

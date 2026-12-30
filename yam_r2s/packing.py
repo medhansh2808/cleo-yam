@@ -30,7 +30,58 @@ def horizontal_ik(point):
     return [math.atan2(y, x), shoulder, elbow, shoulder - elbow, 0, 0]
 
 
-class Packing:
+class Waypoints:
+    """Shared IK primitives. The caller handles interpolation and actual execution."""
+
+    def _waypoint(self, i, x, y, z, jaw, steps, hold=4):
+        goal = self.q.copy()
+        try:
+            joints = horizontal_ik(np.array([x, y, z]) - self.bases[i])
+        except ValueError as exc:
+            raise _Failure("unreachable") from exc
+        lo, hi = self.arm_limits(i)
+        if (joints < lo).any() or (joints > hi).any():
+            raise _Failure("joint_limit")
+        goal[i] = [*joints, jaw]
+        self._move(goal, steps, hold)
+
+    def approach(self, i, a, x, y):
+        # PPO selects depth along approach, lateral error correction, height and grip.
+        dx = 0.004 + 0.022 * a[0]
+        dy = 0.012 * a[1]
+        h = 0.163 + 0.018 * a[2]
+        jaw = 0.62 + 0.22 * a[3]
+        # A close bottle can put the full 100 mm approach behind the reachable
+        # workspace. Shorten the standoff only if IK fails before any motion.
+        for distance in (0.100, 0.085, 0.070, 0.055):
+            try:
+                self._waypoint(i, x - distance, y, 0.17, 1, 26)
+                break
+            except _Failure as exc:
+                if str(exc) not in ("joint_limit", "unreachable") or distance == 0.055:
+                    raise
+        self._waypoint(i, x + dx, y + dy, h, 1, 14)
+        self._waypoint(i, x + dx, y + dy, h, jaw, 5)
+        return dx, dy, h, jaw
+
+    def carry(self, i, a, center, rotation):
+        x, y = center + rotation @ [0.105 * a[0], 0.067 * a[1]]
+        h = 0.163 + 0.018 * self.pick[2]
+        jaw = self.q[i, 6]
+        release = h + 0.023 + 0.021 * a[2]
+        self._waypoint(i, x, y, h + 0.20, jaw, round(30 + 10 * a[3]))
+        return x, y, h, jaw, release
+
+    def release(self, i, x, y, h, jaw, release, initial):
+        self._waypoint(i, x, y, release, jaw, 20)
+        self._waypoint(i, x, y, release, 1, 6)
+        self._waypoint(i, x - 0.10, y + (0.075 if i == 0 else -0.075), h + 0.10, 1, 13)
+        home = self.q.copy()
+        home[i] = initial[i]
+        self._move(home, 30)
+
+
+class Packing(Waypoints):
     """Two sequential pick/transfer decisions per arm, one complete episode per reset."""
 
     def __init__(self, layout, domain="fixed", conditioned=False):
@@ -124,6 +175,9 @@ class Packing:
             ]
         return np.clip(values, -3, 3).astype(np.float32)
 
+    def arm_limits(self, i):
+        return self.limits
+
     def _advance(self, q):
         self.env.step(q)
 
@@ -147,18 +201,6 @@ class Packing:
                 self.last = self.goal.update(self.env)
         self.q = goal
 
-    def _waypoint(self, i, x, y, z, jaw, steps, hold=4):
-        goal = self.q.copy()
-        try:
-            joints = horizontal_ik(np.array([x, y, z]) - self.bases[i])
-        except ValueError as exc:
-            raise _Failure("unreachable") from exc
-        lo, hi = self.limits
-        if (joints < lo).any() or (joints > hi).any():
-            raise _Failure("joint_limit")
-        goal[i] = [*joints, jaw]
-        self._move(goal, steps, hold)
-
     def _pinched(self, i):
         m, d = self.env.model, self.env.data
         target = self.ids[i + 1]
@@ -172,22 +214,7 @@ class Packing:
     def _grasp(self, i, a, xy=None):
         self.pick = a.copy()
         x, y = self.env.data.xpos[self.ids[i + 1], :2] if xy is None else xy
-        # PPO selects depth along approach, lateral error correction, height and grip.
-        dx = 0.004 + 0.022 * a[0]
-        dy = 0.012 * a[1]
-        h = 0.163 + 0.018 * a[2]
-        jaw = 0.62 + 0.22 * a[3]
-        # A close bottle can put the full 100 mm approach behind the reachable
-        # workspace. Shorten the standoff only if IK fails before any motion.
-        for distance in (0.100, 0.085, 0.070, 0.055):
-            try:
-                self._waypoint(i, x - distance, y, 0.17, 1, 26)
-                break
-            except _Failure as exc:
-                if str(exc) not in ("joint_limit", "unreachable") or distance == 0.055:
-                    raise
-        self._waypoint(i, x + dx, y + dy, h, 1, 14)
-        self._waypoint(i, x + dx, y + dy, h, jaw, 5)
+        dx, dy, h, jaw = self.approach(i, a, x, y)
         closed = self._pinched(i)
         self._waypoint(i, x + dx, y + dy, h + 0.20, jaw, 20)
         body = self.env.data.body(TARGETS[i])
@@ -204,18 +231,9 @@ class Packing:
             if xy is None
             else (xy, self.nominal_carton_rotation)
         )
-        x, y = center + rotation @ [0.105 * a[0], 0.067 * a[1]]
-        h = 0.163 + 0.018 * self.pick[2]
-        jaw = self.q[i, 6]
-        release = h + 0.023 + 0.021 * a[2]
-        self._waypoint(i, x, y, h + 0.20, jaw, round(30 + 10 * a[3]))
+        destination = self.carry(i, a, center, rotation)
         carried = self._pinched(i) and self.lifted[i]
-        self._waypoint(i, x, y, release, jaw, 20)
-        self._waypoint(i, x, y, release, 1, 6)
-        self._waypoint(i, x - 0.10, y + (0.075 if i == 0 else -0.075), h + 0.10, 1, 13)
-        home = self.q.copy()
-        home[i] = self.env.initial[i]
-        self._move(home, 30)
+        self.release(i, *destination, self.env.initial)
         if self.phase != 3:
             self.last = self.goal.update(self.env)
         placed = TARGETS[i] in self.last["placed"] and self.lifted[i]
