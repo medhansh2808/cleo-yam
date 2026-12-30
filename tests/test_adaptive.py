@@ -162,3 +162,40 @@ def test_paired_results_use_seeds():
     assert paired_outcomes(policy, variant) == dict(policy_only=1, variant_only=1, same_outcome=1)
     with pytest.raises(ValueError):
         paired_outcomes(policy, variant[:2])
+
+
+def test_pack04_fixed_assets_and_carton():
+    from yam_r2s.adaptive_env import LAB
+
+    task = AdaptivePacking(LAYOUT)
+    model = task.env.model
+    colors = model.geom_rgba.copy()
+    sizes = model.geom_size.copy()
+    carton = model.qpos0[-7:].copy()
+    for domain, span in LAB.items():
+        for seed in range(6):
+            task.begin(seed, domain, textures=True)
+            assert task.case is None
+            assert task.env.model is model
+            np.testing.assert_array_equal(model.geom_rgba, colors)
+            np.testing.assert_array_equal(model.geom_size, sizes)
+            np.testing.assert_array_equal(task.env.data.qpos[-7:], carton)
+            shift = np.abs(task.start[:4, :2] - task.nominal[:4, :2])
+            assert np.all((shift > 0) & (shift <= span))
+    cfg = dict(seed=42, role="student", batch=16, pack04=True)
+    assert {d for _, d in training_cases(cfg, 1, 3, [])} == {"lab"}
+    assert {d for _, d in evaluation_cases(cfg, 16)} == {"lab"}
+
+
+def test_high_side_grasp_with_contacts():
+    task = AdaptivePacking(LAYOUT)
+    task.begin(0, "lab")
+    heights = []
+    while not task.done:
+        i, stage = task.arm, task.stage
+        _, info = task.step_policy(np.zeros(7), task.observe_policy()["pose"])
+        if stage == 2 and task.stage == 3:
+            assert task._pinched(i)
+            heights.append(task.env.data.site_xpos[i, 2])
+    np.testing.assert_allclose(heights, [0.250, 0.244], atol=0.010)
+    assert info["success"] and all(info["lifted"]) and not info["disturbed"]

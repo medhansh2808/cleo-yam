@@ -108,6 +108,9 @@ class Packing(Waypoints):
     def _sample(self, seed):
         return sample(self.layout, seed, self.domain)
 
+    def _jitter(self, seed, jitter):
+        self.start[:, :2] += np.random.default_rng(seed).uniform(-jitter, jitter, (5, 2))
+
     def reset(self, seed, jitter, record=False):
         """Jitter XY only at reset. Keep the estimated joint and jaw state."""
         if not 0 <= jitter <= 0.020:
@@ -135,7 +138,7 @@ class Packing(Waypoints):
         else:
             self.env.reset()
             self.start = self.nominal.copy()
-            self.start[:, :2] += np.random.default_rng(seed).uniform(-jitter, jitter, (5, 2))
+            self._jitter(seed, jitter)
         m, d = self.env.model, self.env.data
         d.qpos[16:].reshape(5, 7)[:, :3] = self.start
         mj.mj_forward(m, d)

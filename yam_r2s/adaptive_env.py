@@ -11,7 +11,10 @@ from .packing import TARGETS, Packing, _Failure, horizontal_ik
 
 STAGES = ("approach", "reach", "close", "lift", "carry", "lower", "open", "retreat", "home")
 DURATION = (26, 14, 5, 20, 30, 20, 6, 13, 30)
+LAB = {"lab_easy": 0.005, "lab": 0.020, "lab_wide": 0.030}
+HEIGHTS = (0.250, 0.244)
 DOMAINS = (
+    *LAB,
     "single",
     "fixed",
     "mixed",
@@ -69,6 +72,12 @@ def move_obstacles(case, profiles, rng):
 
 
 class AdaptivePacking(Packing):
+    def _jitter(self, seed, jitter):
+        if self.scenario not in LAB:
+            return super()._jitter(seed, jitter)
+        span = LAB[self.scenario]
+        self.start[:4, :2] += np.random.default_rng(seed).uniform(-span, span, (4, 2))
+
     def _sample(self, seed):
         domain = self.scenario
         bank = domain if domain in ("novel", "wide") else "mixed"
@@ -93,10 +102,20 @@ class AdaptivePacking(Packing):
         self.scenario = domain
         self.rng = np.random.default_rng([seed, 47])
         # A randomized reset replaces the model. Restore the original for fixed episodes.
-        if domain in ("fixed", "single"):
+        if domain in ("fixed", "single") or domain in LAB:
             if self.domain != "fixed":
                 super().__init__(self.layout)
-            super().reset(seed, 0.012)
+            for attempt in range(12):
+                try:
+                    super().reset(seed if not attempt else [seed, attempt], 0.012)
+                    break
+                except ValueError as exc:
+                    if (
+                        domain not in LAB
+                        or not str(exc).startswith("Initial penetration")
+                        or attempt == 11
+                    ):
+                        raise
         else:
             self.domain = domain
             super().reset(seed, 0.012)
@@ -115,6 +134,7 @@ class AdaptivePacking(Packing):
                 self.env.initial = initial
                 self.env.reset()
             self.q = self.env.initial.copy()
+        self.height = HEIGHTS if domain in LAB else (0.163, 0.163)
         self.arm = 0
         if domain == "single":
             self.arm = seed % 2
@@ -210,16 +230,16 @@ class AdaptivePacking(Packing):
             return self.env.initial[i].copy()
         if name == "approach":
             xy = target + [-0.10 + 0.052 * dx, 0.075 * dy]
-            z = 0.17 + 0.10 * dz
+            z = self.height[i] + 0.007 + (0.025 if self.scenario in LAB else 0.10) * dz
             yaw = 0.32 * turn
         elif name == "reach":
             xy = target + [0.0106 + 0.019 * dx, 0.016 * dy]
-            z = 0.163 + 0.022 * dz
+            z = self.height[i] + (0.006 if self.scenario in LAB else 0.022) * dz
             yaw = 0.24 * turn
             self.grasp = (xy, z, yaw)
         elif name == "close":
             xy, z, yaw = self.grasp
-            opening = 0.62 + 0.21 * jaw
+            opening = (0.27, 0.38)[i] + 0.08 * jaw if self.scenario in LAB else 0.62 + 0.21 * jaw
             self.grip = opening
         elif name in ("lift", "carry", "lower"):
             start, h, angle = self.grasp
@@ -230,6 +250,8 @@ class AdaptivePacking(Packing):
                 xy = slot + [0.031 * dx, 0.031 * dy]
                 yaw = 0.18 * turn
             z = h + (0.0125 + 0.012 * dz if name == "lower" else 0.20 + 0.035 * dz)
+            if self.scenario in LAB and name != "lower":
+                z = h + 0.165 + 0.015 * dz
             opening = np.clip(self.grip + 0.035 * jaw, 0.25, 0.95)
             self.drop = (xy, z, yaw)
         elif name == "open":
@@ -276,7 +298,7 @@ class AdaptivePacking(Packing):
 
     def _distance(self):
         d = self.env.data
-        point = d.xpos[self.ids[1 + self.arm]] + [0, 0, 0.163]
+        point = d.xpos[self.ids[1 + self.arm]] + [0, 0, self.height[self.arm]]
         return np.linalg.norm(point - d.site_xpos[self.arm])
 
     def _advance(self, retry):
@@ -323,7 +345,7 @@ class AdaptivePacking(Packing):
         self.filtered.fill(0.0)
         return reward
 
-    def step_policy(self, action, prediction):
+    def step_policy(self, action, prediction, *, on_tick=None):
         if self.done:
             raise RuntimeError("Reset required")
         a = np.asarray(action, float)
@@ -364,6 +386,8 @@ class AdaptivePacking(Packing):
                     d.xfrc_applied[self.ids[i + 1], 1] = 0.65 * self.impulse
                     self.pushed[i] = True
                 self.env.step(self.q)
+                if on_tick is not None:
+                    on_tick(self.env)
                 d.xfrc_applied[:] = 0
                 self.steps += 1
                 if d.warning.number.any() or not np.isfinite(d.qpos).all():

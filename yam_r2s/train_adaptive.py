@@ -7,7 +7,7 @@ from pathlib import Path
 
 import numpy as np
 
-from .adaptive_env import ACTIONS, DOMAINS, STAGES
+from .adaptive_env import ACTIONS, DOMAINS, LAB, STAGES
 from .adaptive_views import worker
 from .rollouts import workers
 from .train_skill import load, save, write
@@ -36,6 +36,11 @@ BENCHMARKS = (
 def arguments():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("role", choices=("teacher", "student", "evaluate"))
+    p.add_argument(
+        "--pack04",
+        action="store_true",
+        help="Fixed identities, high side grasps, bottle XY jitter only",
+    )
     p.add_argument("--run", type=Path)
     p.add_argument("--teacher", type=Path)
     p.add_argument("--device", choices=("auto", "cpu", "cuda"), default="auto")
@@ -54,7 +59,7 @@ def arguments():
     p.add_argument("--episodes", type=int, default=64, help="Final test episodes per domain")
     p.add_argument("--checkpoint", type=Path)
     p.add_argument("--report", type=Path)
-    p.add_argument("--domains", nargs="+", choices=DOMAINS, default=BENCHMARKS)
+    p.add_argument("--domains", nargs="+", choices=DOMAINS)
     p.add_argument(
         "--variants",
         nargs="+",
@@ -77,7 +82,7 @@ def arguments():
             p.error("evaluation needs --checkpoint and --report")
         if a.report.exists():
             p.error("choose a new report path")
-        if "single" in a.domains:
+        if "single" in (a.domains or ()):
             p.error("single-arm warm-up is not a benchmark")
         if any(v.startswith("shuffle") for v in a.variants) and min(a.workers, a.episodes) < 2:
             p.error("camera shuffling requires at least two workers and two episodes")
@@ -115,6 +120,12 @@ def training_cases(cfg, index, level, hard):
     cases = []
     for j in range(cfg["batch"]):
         seed = seed_for(cfg["seed"], int(vision), index, j)
+        if cfg.get("pack04"):
+            if hard and rng.random() < 0.25:
+                cases.append(hard[rng.integers(len(hard))])
+            else:
+                cases.append((seed, ("lab_easy", "lab", "lab", "lab")[level]))
+            continue
         # Matched target poses force different decisions when clutter moves.
         if level >= 2 and j % 8 in (0, 1) and cfg["batch"] >= 4:
             cases.append((seed - (j % 8), "mixed" if j % 8 == 0 else "clutter"))
@@ -134,7 +145,7 @@ def evaluation_cases(cfg, count, block=None, domain=None):
     return [
         (
             seed_for(cfg["seed"], split, block or 0, j),
-            domain or ("mixed", "spread", "clutter")[j % 3],
+            domain or ("lab" if cfg.get("pack04") else ("mixed", "spread", "clutter")[j % 3]),
         )
         for j in range(count)
     ]
@@ -150,6 +161,7 @@ def mode_at(cfg, index):
 
 def configuration(a):
     keys = (
+        "pack04",
         "seed",
         "role",
         "updates",
@@ -168,7 +180,7 @@ def configuration(a):
     if a.role == "student":
         path = a.teacher or Path("runs/pack03/best.pt")
         expert = load(path)
-        if expert["spec"] != SPECS["teacher"]:
+        if expert["spec"] != SPECS["teacher"] or expert["config"].get("pack04", False) != a.pack04:
             raise ValueError("Expected an adaptive teacher checkpoint")
         cfg.update(
             layout=expert["config"]["layout"],
@@ -215,6 +227,11 @@ def evaluate(a, device):
 
     model, ckpt = restore(a.checkpoint, device)
     cfg = ckpt["config"]
+    focused = cfg.get("pack04", False)
+    if a.domains is None:
+        a.domains = ("lab", "lab_wide") if focused else BENCHMARKS
+    if any((d in LAB) != focused for d in a.domains):
+        raise ValueError("Choose domains matching the checkpoint controller")
     if cfg["role"] == "teacher" and any(v.startswith("shuffle") for v in a.variants):
         raise ValueError("Camera shuffling is for vision policies only")
     report = dict(
@@ -263,6 +280,8 @@ def train(a, device):
         if (run / "config.json").exists()
         else configuration(a)
     )
+    if cfg.get("pack04", False) != a.pack04:
+        raise ValueError("Use a separate run directory for Pack04")
     if cfg["role"] != a.role:
         raise ValueError("Run belongs to another training stage")
     vision = cfg["role"] == "student"
@@ -379,7 +398,7 @@ def train(a, device):
         if not (run / "test.json").exists():
             winner, ckpt = restore(run / "best.pt", device)
             report = dict(update=ckpt["update"], results={})
-            for domain in ("mixed", "novel"):
+            for domain in ("lab", "lab_wide") if a.pack04 else ("mixed", "novel"):
                 cases = evaluation_cases(cfg, cfg["episodes"], 0, domain)
                 _, trials = collect(winner, exchange, cases, a.workers)
                 scores = summarize(trials)
