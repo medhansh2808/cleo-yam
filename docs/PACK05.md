@@ -1,11 +1,10 @@
 # Pack05 two-bottle vision student
 
-## Run on OMEN
+## Train the student
 
-Use the existing Cléo training environment and the Pack04 teacher at runs/pack04/best.pt. The launcher has no robot interface.
+Use the training environment and the Pack04 teacher at runs/pack04/best.pt. The launcher has no robot interface.
 
 ```bash
-cd ~/cleo/cleo-yam
 git pull --ff-only
 tmux new-session -d -s pack05 -c "$PWD" 'DEVICE=cuda WORKERS=6 bash train_pack05.sh'
 tail -F runs/pack05-calibrated.log
@@ -24,19 +23,18 @@ Repeat the same launcher after interruption. Perception training restarts if int
 
 ## Check saved real photos on the laptop
 
-After the detector finishes, copy its checkpoint from OMEN. The rest of training can continue.
+After the detector finishes, copy its checkpoint from the training host. The rest of training can continue.
 
 ```bash
-cd ~/cleo/cleo-yam
 source activate.sh
 mkdir -p runs/pack05-photos
-scp sra@192.168.0.154:~/cleo/cleo-yam/runs/pack05-calibrated/perception.pt runs/pack05-photos/
+scp "${TRAIN_HOST:?Set TRAIN_HOST to user@host}":~/yam-real2sim2real-rl/runs/pack05-calibrated/perception.pt runs/pack05-photos/
 python -m yam_r2s.check_pack05 runs/pack05-photos/perception.pt \
   ../cleo-capture/captures/bottles_20261228_171520 \
   ~/Downloads/bottles_20261230_184401
 ```
 
-Inspect runs/pack05-photos/*.jpg and predictions.json. Crosses represent body or carton centres on the assumed height planes. The 0.5 presence threshold is for visualization. Scores are uncalibrated. These two frames contributed textures, so results are diagnostic only. Neither independent robot-frame error nor physical manipulation has been measured. The simulation controller assumes both objects and carton exist. Deployment would require separate presence, alignment and workspace checks and a Pack05 adapter. Never substitute this checkpoint into an earlier hardware launcher.
+Inspect runs/pack05-photos/*.jpg and predictions.json. Crosses represent body or carton centres on the assumed height planes. The 0.5 presence threshold is for visualization. Scores are uncalibrated. These two frames contributed textures, so results are diagnostic only. Independent robot-frame accuracy remains unmeasured. The simulation controller assumes both objects and carton exist. Deployment would require separate presence, alignment and workspace checks and a Pack05 adapter. Never substitute this checkpoint into an earlier hardware launcher.
 
 ## Visual dependence benchmark
 
@@ -52,12 +50,11 @@ Check paired successes and approach error. The zero variant still uses detected 
 
 ## Marker-free station fit
 
-The launcher reads the fitted parameters in [station.json](../examples/station05/station.json). Both the detector and the packing workers use this file. No raw photographs, refit or SciPy install is required on OMEN. Pack04 keeps its original scene. Do not resume a run from a previous calibration.
+The launcher reads the fitted parameters in [station.json](../examples/station05/station.json). Both the detector and the packing workers use this file. No raw photographs, refit or SciPy install is required on the training host. Pack04 keeps its original scene. Do not resume a run from a previous calibration.
 
 The offline fitter adapts the [station workflow from sahilapage](https://github.com/sahilapage/yam-real2sim2real/tree/fe57116d6ef655ec0fbf01f1dcc799da4358f38e/real2sim). It uses our own RGB-D frames and robot model. On the laptop, regenerate the fit from the three original recordings as follows.
 
 ```bash
-cd ~/cleo/cleo-yam
 source activate.sh
 uv pip install --python .venv/bin/python scipy
 python -m yam_r2s.fit_pack05 \

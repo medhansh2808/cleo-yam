@@ -1,9 +1,8 @@
 # Pack04 bottle packing
 
-Start in the existing Cléo checkout on OMEN. This launcher uses simulation only and leaves Pack03 checkpoints alone.
+Run from the repository root after installing the training environment.
 
 ```bash
-cd ~/cleo/cleo-yam
 git pull --ff-only
 DEVICE=cuda WORKERS=6 bash train_pack04.sh teacher
 ```
@@ -29,3 +28,15 @@ DEVICE=cuda WORKERS=6 bash train_pack04.sh student
 ```
 
 The student uses the existing Pack03 imitation, DAgger and PPO architecture. Its checkpoint is under runs/pack04-student. The Pack02 hardware server cannot execute this controller. No physical transfer has been measured.
+
+## Render the two-bottle scene
+
+With the teacher checkpoint in place, install FFmpeg with libx264 and run from the repository root.
+
+```bash
+source activate.sh
+python -m yam_r2s.teacher_hd --count 3
+python -m yam_r2s.teacher_hd --top --count 3
+```
+
+The renderer selects successful trials from the same seed sequence for both views. It writes angled videos to `runs/twitter-1080p` and overhead videos to `runs/twitter-top`. Use the full test set for success rates.

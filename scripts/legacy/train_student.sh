@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Fixed bottle layout, simulated cameras only. Reuse the existing lab venv.
 set -eo pipefail
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 source activate.sh
 run="${1:-runs/pack02-student-v2}"
 workers="${WORKERS:-6}"

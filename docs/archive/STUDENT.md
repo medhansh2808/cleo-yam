@@ -2,17 +2,16 @@
 
 ## Three-camera student with teacher corrections
 
-On OMEN with the existing CUDA environment and `runs/pack02/best.pt`, run
+On the training host with the existing CUDA environment and `runs/pack02/best.pt`, run
 the following inside a persistent terminal such as tmux.
 
 ```bash
-cd ~/cleo/cleo-yam
 git pull --ff-only
-bash train_student.sh
+bash scripts/legacy/train_student.sh
 ```
 
 The launcher activates the project environment. Monitor with
-`tail -f ~/cleo/cleo-yam/runs/pack02-student-v2.log`. The main run uses about
+`tail -f runs/pack02-student-v2.log`. The main run uses about
 2.4 GB for saved examples. Allow 3 GB of free disk or more. Training
 memory-maps the saved chunks on the host and sends one mini-batch at a
 time to CUDA. Existing runs use the same checkpoint and chunk formats. Six MuJoCo
@@ -21,7 +20,7 @@ collection. The parent runs the Pack02 teacher, CNN training and student
 inference on CUDA. Set `WORKERS=4` if needed. Running the same command after
 interruption reuses completed 64-episode chunks and resumes from the last
 completed training round. An interrupted fit restarts that round's optimization.
-Use a new path like `bash train_student.sh runs/second-skill` for a new run.
+Use a new path like `bash scripts/legacy/train_student.sh runs/second-skill` for a new run.
 
 1. Collect 5,000 successful simulated Pack02 episodes, aborting if the
    teacher cannot supply that many within 20,000 attempts. All four bottles
@@ -51,7 +50,6 @@ The reports include per-trial outcomes and predicted commands. For a further
 independent simulation test use a new block and output file.
 
 ```bash
-cd ~/cleo/cleo-yam
 source activate.sh
 RUN=runs/pack02-student-v2
 python -m yam_r2s.train_skill --evaluate "$RUN/best.pt" --device cuda \
@@ -69,13 +67,12 @@ does not validate hardware transfer.
 ## Check the trained checkpoint on lab recordings
 
 On the machine with the December capture folders, use the selected
-`runs/pack02-student-v2/best.pt` from OMEN. The check runs entirely offline
+`runs/pack02-student-v2/best.pt` from the training host. The check runs entirely offline
 on CPU. It uses the same overhead crop and position head as simulation.
 The wrist files are checked for profile consistency. Their images and the
 motion head are outside the scope of this diagnostic.
 
 ```bash
-cd ~/cleo/cleo-yam
 source activate.sh
 CAP=../cleo-capture/captures
 python -m yam_r2s.check_recording runs/pack02-student-v2/best.pt \
@@ -106,10 +103,9 @@ variation are disabled. Bottle and carton XY positions jitter by ±12 mm.
 The four bottles retain the existing ORA-derived dimensions and approximate
 collision profiles. The maroon and orange palettes use Dimios's home-fit hex
 values. The two PET bottles retain their fixed label and cap colors. The
-rendered bottles use Cléo-YAM geometry and materials.
+rendered bottles use YAM Real2Sim2Real geometry and materials.
 
 ```bash
-cd ~/cleo/cleo-yam
 source activate.sh
 python -m yam_r2s.student collect runs/pack02/best.pt data/student-fixed --episodes 100
 python -m yam_r2s.student train data/student-fixed runs/student-fixed/best.pt --epochs 40 --device cuda
@@ -161,8 +157,8 @@ camera matching and hardware transfer have yet to be measured.
 
 ## YAMBOX rehearsal and static shadow check
 
-Run `bash setup_yambox.sh` once from the standalone checkout, then
-`source activate.sh`. Copy the selected student checkpoint from OMEN to
+Run `bash scripts/legacy/setup_yambox.sh` once from the standalone checkout, then
+`source activate.sh`. Copy the selected student checkpoint from the training host to
 `runs/pack02-student-v2/best.pt`. Use a fresh output folder for each run.
 
 ```bash
@@ -242,14 +238,14 @@ This adapter only accepts the original four-phase skill student. Pack03 requires
 a separate recurrent controller with velocity inputs and a different action space.
 Run from the Cléo checkout after YAMBOX setup with the Pack02 checkpoint above.
 
-- `bash student_yambox.sh rehearse` runs the actual loopback client and server
+- `bash scripts/legacy/student_yambox.sh rehearse` runs the actual loopback client and server
   against a simulated plant at half speed. This is one synthetic case.
-- `bash student_yambox.sh serve` captures static RGB-D sequentially and serves
+- `bash scripts/legacy/student_yambox.sh serve` captures static RGB-D sequentially and serves
   one episode on localhost port 8202. Keep the workcell stationary. The camera
   report lacks measured arm state by design. The server checks this on the
   first three rollout requests, returning the first measured position while
   checking stability. Other scene issues prevent startup. Start within five minutes.
-- **Hardware motion** — `bash student_yambox.sh rollout` in another terminal
+- **Hardware motion** — `bash scripts/legacy/student_yambox.sh rollout` in another terminal
   invokes the installed KARMA CLI after confirmation. Only use after verifying
   calibration, camera roles, CAN mapping, starting pose, clear paths including
   parking, physical stop and station supervision. No other arm controller may run.

@@ -1,12 +1,12 @@
 # Four-bottle digital twin
 
-![Simulated YAM station with four bottles around a carton](evidence/bottles-sim.png)
+![Simulated YAM station with four bottles around a carton](../evidence/bottles-sim.png)
 
-This is a first geometry fit for one static lab layout. Four capped bottles and an open five-panel carton each have a free joint. All grasp and support surfaces participate in MuJoCo contacts. The table is fixed. The two arm drives, finger couplings and contact hulls come from the existing Cléo-YAM station.
+This is a first geometry fit for one static lab layout. Four capped bottles and an open five-panel carton each have a free joint. All grasp and support surfaces participate in MuJoCo contacts. The table is fixed. The two arm drives, finger couplings and contact hulls come from the existing YAM Real2Sim2Real station.
 
 ## Run offline
 
-After [setup](../README.md#setup), from the repository root, use a new output directory per run.
+After [setup](../RECONSTRUCTION.md#setup), from the repository root, use a new output directory per run.
 
 ```bash
 source activate.sh
@@ -32,9 +32,9 @@ python -m yam_r2s.bottles "outputs/fit-$(date +%s)" --pair \
   "$CAP/bottles_20261228_171034" "$CAP/bottles_20261228_171520"
 ```
 
-The [fitter](../yam_r2s/bottle_fit.py) uses this particular 640×480 pair. Re-annotate the table patch, rim and wrist landmarks for a different setup. It estimates the tabletop from a clear region, subtracts depth backgrounds, finds four connected components and refines each horizontal bottle centre against the projected silhouette. The estimated top-camera transform sets the origin on the tabletop beneath the optical centre, with X forward, Y left and Z up. The top fit uses the measured intrinsics and assumes zero distortion. Wrist camera assignment is inferred from visible objects. Wrist renders use pinhole intrinsics and nominal I2RT mounts. Lens distortion and the lack of measured joint states limit wrist alignment. The fitted joint angles are simulation seeds only.
+The [fitter](../../yam_r2s/bottle_fit.py) uses this particular 640×480 pair. Re-annotate the table patch, rim and wrist landmarks for a different setup. It estimates the tabletop from a clear region, subtracts depth backgrounds, finds four connected components and refines each horizontal bottle centre against the projected silhouette. The estimated top-camera transform sets the origin on the tabletop beneath the optical centre, with X forward, Y left and Z up. The top fit uses the measured intrinsics and assumes zero distortion. Wrist camera assignment is inferred from visible objects. Wrist renders use pinhole intrinsics and nominal I2RT mounts. Lens distortion and the lack of measured joint states limit wrist alignment. The fitted joint angles are simulation seeds only.
 
-The local fit also writes a labelled table-frame cloud and alignment.png. The strip shows the captured overhead image, simulation and mask comparison. Green marks agreement, orange measured foreground alone and blue simulation alone. [Fit metrics](evidence/bottles-fit.json) use that same overhead image. Bottle IoU was 0.780 and mean absolute depth error was 13.6 mm across 20,522 overlapping bottle pixels. Neither metric covers the whole robot or verifies held-out accuracy. The two outer bottles are cropped. Reflective plastic, simplified profiles, opaque materials and imperfect depth edges all affect the comparison.
+The local fit also writes a labelled table-frame cloud and alignment.png. The strip shows the captured overhead image, simulation and mask comparison. Green marks agreement, orange measured foreground alone and blue simulation alone. [Fit metrics](../evidence/bottles-fit.json) use that same overhead image. Bottle IoU was 0.780 and mean absolute depth error was 13.6 mm across 20,522 overlapping bottle pixels. Neither metric covers the whole robot or verifies held-out accuracy. The two outer bottles are cropped. Reflective plastic, simplified profiles, opaque materials and imperfect depth edges all affect the comparison.
 
 ## Dimensions and assumptions
 
@@ -53,7 +53,7 @@ These are priors for this workcell. Object masses, fill levels, inertia, frictio
 
 ## Interface for the Cléo development loop
 
-The [Cléo](https://cleo.blog/) development agent can inspect world state and revise a teacher against a fixed scorer. A student receives camera arrays and robot state through the [policy boundary](../yam_r2s/learning.py). Keep privileged geometry and scores out of student observations. The [PPO trainer](PPO.md) optimizes a privileged teacher for this scene. Automated agent iteration, demonstration collection at scale and transfer remain future work.
+The [Cléo](https://cleo.blog/) development agent can inspect world state and revise a teacher against a fixed scorer. A student receives camera arrays and robot state through the [policy boundary](../../yam_r2s/learning.py). Keep privileged geometry and scores out of student observations. The [PPO trainer](PPO.md) optimizes a privileged teacher for this scene. Automated agent iteration, demonstration collection at scale and transfer remain future work.
 
 ```python
 import json
@@ -73,4 +73,4 @@ print(diagnostic)
 
 Create a new evaluator each episode and sample every 20 Hz step. Object order is mixed, maroon, orange, guava, carton. Choose any two distinct bottle names. Placement requires carton floor contact, upright orientation, interior clearance and release from robot contact. Success requires exactly that pair placed and stable with the carton for 0.5 seconds. This checks placement only. A future pick-and-place benchmark should additionally track prior lift and collateral motion of the other bottles.
 
-The [contact regression](../tests/test_bottles.py) starts from open jaws straddling the tall bottles, lifts both by contact and lowers them before opening. A separate gravity-drop fixture tests the scorer. Neither test solves reaching or transport from the captured pose.
+The [contact regression](../../tests/test_bottles.py) starts from open jaws straddling the tall bottles, lifts both by contact and lowers them before opening. A separate gravity-drop fixture tests the scorer. Neither test solves reaching or transport from the captured pose.

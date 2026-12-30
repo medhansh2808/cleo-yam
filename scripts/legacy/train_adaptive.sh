@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Simulation only. Resume existing adaptive runs, preserving the original Pack02 weights.
 set -eo pipefail
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 source activate.sh
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-2}"
 export LP_NUM_THREADS="${LP_NUM_THREADS:-2}"

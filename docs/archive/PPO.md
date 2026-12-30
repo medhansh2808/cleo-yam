@@ -1,6 +1,6 @@
 # Train the two-bottle PPO teacher
 
-[Simulation replay](https://raw.githubusercontent.com/medhansh2808/cleo-yam/main/docs/evidence/packing.mp4) · [Training metrics](evidence/packing-metrics.jsonl) · [100 test episodes](evidence/packing-test.json)
+[Simulation replay](https://raw.githubusercontent.com/medhansh2808/yam-real2sim2real-rl/main/docs/evidence/packing.mp4) · [Training metrics](../evidence/packing-metrics.jsonl) · [100 test episodes](../evidence/packing-test.json)
 
 The left arm packs the maroon bottle, then the right packs the orange one. The other two bottles stay on the table. The teacher can see object poses in the [reconstructed scene](BOTTLES.md). It is intended for simulation and future synthetic data generation. A camera-based student is a separate training stage.
 
@@ -39,16 +39,16 @@ python -m yam_r2s.replay runs/pack01/best.pt runs/pack01/nominal.mp4
 
 ## Learned actions and physics
 
-[The policy](../yam_r2s/ppo.py) has separate actor and critic networks with two 64-unit tanh layers and phase-specific outputs. Each episode has up to four policy decisions. Inputs include phase, object displacements and up axes, gripper-to-target offsets, openings and grasp parameters. A diagonal Gaussian produces four latent actions per decision. A tanh transform bounds the actions. PPO uses the latent probability ratio, clipping at 0.2, GAE with gamma 0.99 and lambda 0.95 per decision, and up to eight epochs with a KL cutoff.
+[The policy](../../yam_r2s/ppo.py) has separate actor and critic networks with two 64-unit tanh layers and phase-specific outputs. Each episode has up to four policy decisions. Inputs include phase, object displacements and up axes, gripper-to-target offsets, openings and grasp parameters. A diagonal Gaussian produces four latent actions per decision. A tanh transform bounds the actions. PPO uses the latent probability ratio, clipping at 0.2, GAE with gamma 0.99 and lambda 0.95 per decision, and up to eight epochs with a KL cutoff.
 
 | Decision for each arm | PPO chooses | Controller supplies |
 | --- | --- | --- |
 | Pick | Grasp depth, lateral correction, height and jaw closure | Approach, close and lift 200 mm |
 | Transfer | XY offset in the moving carton, release height and transfer duration | Carry, lower, open, withdraw and return home |
 
-The [motion primitives](../yam_r2s/packing.py) use YAM inverse kinematics and interpolate joint commands at 20 Hz. All object motion after reset comes from MuJoCo contact dynamics. There are no demonstrations or scripted successful actions in the optimizer. The arm order, grasp orientation, approach and motion sequence are programmed. This is a task-specific teacher with strong geometric priors.
+The [motion primitives](../../yam_r2s/packing.py) use YAM inverse kinematics and interpolate joint commands at 20 Hz. All object motion after reset comes from MuJoCo contact dynamics. There are no demonstrations or scripted successful actions in the optimizer. The arm order, grasp orientation, approach and motion sequence are programmed. This is a task-specific teacher with strong geometric priors.
 
-Reward includes pinch, lift, upright carry, placement, proximity to separated locations inside the carton, and a bonus for pair success. There are penalties for disturbed distractors and failed episodes. The separate [placement evaluator](../yam_r2s/bottles.py) requires release, upright placement, carton floor support, clearance and 0.5 s of stability. Each target must also have both fingertip contacts at close and after a lift above 135 mm. Final distractor motion over 50 mm or an up-axis dot product below 0.95 disqualifies success. A shared carton remains free to move. Falls below the table and unreachable targets end the episode. Numerical failures abort the run.
+Reward includes pinch, lift, upright carry, placement, proximity to separated locations inside the carton, and a bonus for pair success. There are penalties for disturbed distractors and failed episodes. The separate [placement evaluator](../../yam_r2s/bottles.py) requires release, upright placement, carton floor support, clearance and 0.5 s of stability. Each target must also have both fingertip contacts at close and after a lift above 135 mm. Final distractor motion over 50 mm or an up-axis dot product below 0.95 disqualifies success. A shared carton remains free to move. Falls below the table and unreachable targets end the episode. Numerical failures abort the run.
 
 ## CPU reference experiment
 
@@ -99,8 +99,8 @@ for run in pack01 pack02; do
 done
 ```
 
-Inspect a failure with `python -m yam_r2s.replay runs/pack02/best.pt failure.mp4 --domain wide --seed SEED`, substituting the exact integer from that trial. Report files are never overwritten. New families can be added in [domains.py](../yam_r2s/domains.py) as stacks of sections with end height, bottom radius and top radius in millimetres. Keep the held-out bank separate from training.
+Inspect a failure with `python -m yam_r2s.replay runs/pack02/best.pt failure.mp4 --domain wide --seed SEED`, substituting the exact integer from that trial. Report files are never overwritten. New families can be added in [domains.py](../../yam_r2s/domains.py) as stacks of sections with end height, bottom radius and top radius in millimetres. Keep the held-out bank separate from training.
 
 ### CPU pilot
 
-[Recorded summaries and seeds](evidence/robustness.json) compare the local 12-update reference teacher with six additional mixed-domain updates (seed 42, batch 16, eight workers, validation every two updates on eight cases). Completion rose from 13/24 to 18/24 on matching mixed cases. The new teacher completed 17/24 novel cases. On wide cases it completed 8/24 before the approach change and 13/24 on the same cases afterward. On a fresh wide block (test set 1) it completed 13/24. Five episodes had falls, five disturbed distractors and one missed a lift. These small development samples are independent of results from the lab GPU.
+[Recorded summaries and seeds](../evidence/robustness.json) compare the local 12-update reference teacher with six additional mixed-domain updates (seed 42, batch 16, eight workers, validation every two updates on eight cases). Completion rose from 13/24 to 18/24 on matching mixed cases. The new teacher completed 17/24 novel cases. On wide cases it completed 8/24 before the approach change and 13/24 on the same cases afterward. On a fresh wide block (test set 1) it completed 13/24. Five episodes had falls, five disturbed distractors and one missed a lift. These small development samples are independent of results from the lab GPU.

@@ -1,6 +1,6 @@
 # Static workcell calibration and scene capture
 
-Run in Bash from this repository's root after the [isolated setup](README.md). All real readings remain to be collected. These commands never start an arm session or send an action. They require the three cameras to be available exclusively. Do not invoke a hardware startup procedure for this module. A full hand-eye fit requires independent measured joint states at varied stationary poses. If those are unavailable, collect the print and camera checks only. One fixed arm configuration cannot identify both transforms.
+Run in Bash from this repository's root after the [isolated setup](../README.md). This optional ChArUco workflow is separate from the [marker-free bottle setup](PACK05.md#marker-free-station-fit). These commands never start an arm session or send an action. They require the three cameras to be available exclusively. Do not invoke a hardware startup procedure for this module. A full hand-eye fit requires independent measured joint states at varied stationary poses. If those are unavailable, collect the print and camera checks only. One fixed arm configuration cannot identify both transforms.
 
 ## 1. Print and measure
 

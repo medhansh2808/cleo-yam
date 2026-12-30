@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -eo pipefail
-cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
+cd -- "$(dirname -- "${BASH_SOURCE[0]}")/../.."
 ckpt=runs/pack02-student-v2/best.pt
 run=runs/yambox-$(date +%s)
 case "${1:-}" in
@@ -35,5 +35,5 @@ if m.get("policy")!="cleo-yam-student" or m.get("status")!="ok" or m.get("reques
       --fps 30 --speed 0.5 --chunk-size 6 --no-prefetch --carry-targets \
       --request-timeout 2 --jpeg-quality 95 --max-step-rad 0.07 --max-effector-step 0.10 --port 8080
     ;;
-  *) echo "Usage: bash student_yambox.sh rehearse|serve|rollout" >&2; exit 2 ;;
+  *) echo "Usage: bash scripts/legacy/student_yambox.sh rehearse|serve|rollout" >&2; exit 2 ;;
 esac

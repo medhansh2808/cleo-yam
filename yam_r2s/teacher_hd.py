@@ -31,11 +31,12 @@ def rollout(task, policy, seed):
     return result, initial, ticks
 
 
-def frames(model, data, ticks):
+def frames(model, data, ticks, top=False):
+    width, height = (960, 720) if top else (1920, 1080)
     if not np.isclose(model.opt.timestep, 0.002):
         raise ValueError("Expected 500 Hz physics")
-    model.vis.global_.offwidth = 1920
-    model.vis.global_.offheight = 1080
+    model.vis.global_.offwidth = width
+    model.vis.global_.offheight = height
     model.vis.quality.offsamples = 4
     model.vis.quality.shadowsize = 2048
     options = mj.MjvOption()
@@ -44,7 +45,7 @@ def frames(model, data, ticks):
     camera = mj.MjvCamera()
     camera.lookat[:] = [0.26, 0, 0.16]
     camera.distance, camera.azimuth, camera.elevation = 1.42, 150, -39
-    with mj.Renderer(model, height=1080, width=1920) as renderer:
+    with mj.Renderer(model, height=height, width=width) as renderer:
         for ctrl, expected in ticks:
             data.ctrl[:] = ctrl
             # Sample the nearest physics tick to 25 ms, then the 50 ms endpoint.
@@ -56,11 +57,12 @@ def frames(model, data, ticks):
             mj.mj_forward(model, data)
             np.testing.assert_allclose(data.qpos, expected, rtol=0, atol=1e-9)
             for state in (mid, data):
-                renderer.update_scene(state, camera, scene_option=options)
+                renderer.update_scene(state, "top" if top else camera, scene_option=options)
                 yield renderer.render()
 
 
-def encode(model, data, ticks, path):
+def encode(model, data, ticks, path, top=False):
+    width, height = (960, 720) if top else (1920, 1080)
     with TemporaryDirectory(dir=path.parent) as temp:
         dest = Path(temp) / "render.mp4"
         args = [
@@ -72,7 +74,7 @@ def encode(model, data, ticks, path):
             "-pix_fmt",
             "rgb24",
             "-s",
-            "1920x1080",
+            f"{width}x{height}",
             "-r",
             "40",
             "-i",
@@ -91,7 +93,7 @@ def encode(model, data, ticks, path):
             str(dest),
         ]
         with subprocess.Popen(args, stdin=subprocess.PIPE) as proc:
-            for frame in frames(model, data, ticks):
+            for frame in frames(model, data, ticks, top):
                 proc.stdin.write(frame.tobytes())
             proc.stdin.close()
             if proc.wait():
@@ -99,8 +101,8 @@ def encode(model, data, ticks, path):
         cap = cv2.VideoCapture(str(dest))
         try:
             if not cap.read()[0] or [round(cap.get(i)) for i in (3, 4, 5, 7)] != [
-                1920,
-                1080,
+                width,
+                height,
                 40,
                 len(ticks) * 2,
             ]:
@@ -113,8 +115,15 @@ def encode(model, data, ticks, path):
 @torch.inference_mode()
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, default=Path("runs/twitter-1080p"))
+    parser.add_argument("--output", type=Path)
+    parser.add_argument(
+        "--top", action="store_true", help="Render the calibrated overhead camera at 960x720"
+    )
+    parser.add_argument("--count", type=int, default=15)
     args = parser.parse_args()
+    if not 1 <= args.count <= 100:
+        parser.error("--count must be 1 to 100")
+    args.output = args.output or Path("runs/twitter-top" if args.top else "runs/twitter-1080p")
     torch.set_num_threads(2)
     policy, ckpt = restore(Path("runs/pack04/best.pt"), "cpu")
     cfg = ckpt["config"]
@@ -133,12 +142,14 @@ def main():
         info = dict(
             seed=seed, steps=len(ticks), update=ckpt["update"], positions=task.start.tolist()
         )
+        if args.top:
+            info["camera"] = "top"
         if not (path.exists() and log.exists() and json.loads(log.read_text()) == info):
-            print(f"Rendering {count}/15, seed {seed}", flush=True)
-            encode(task.env.model, data, ticks, path)
+            print(f"Rendering {count}/{args.count}, seed {seed}", flush=True)
+            encode(task.env.model, data, ticks, path, args.top)
             log.write_text(json.dumps(info, indent=2))
         print("Verified", path, flush=True)
-        if count == 15:
+        if count == args.count:
             return
     raise RuntimeError(f"Only {count} successes")
 
