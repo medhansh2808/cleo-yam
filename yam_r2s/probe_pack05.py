@@ -38,12 +38,21 @@ def probe(path):
     x = torch.from_numpy(np.stack(images)).permute(0, 3, 1, 2).float() / 255 - 0.5
     pose, p, _ = model(x)
     shifted = ((pose[1:] - pose[:1]) * model.scale * 1000)[:, :6].reshape(3, 3, 2)
+    black = torch.full_like(x[:1], -0.5)
+    try:
+        model(black)
+    except ValueError as exc:
+        if "flat overhead" not in str(exc):
+            raise
+    else:
+        raise RuntimeError("Blank frame accepted")
     report = dict(
         order=["maroon", "orange", "carton"],
         actual_dy_mm=30,
         predicted_dy_mm=shifted[:, :, 1].tolist(),
         presence=p.tolist(),
-        black_frame_presence=model(torch.full_like(x[:1], -0.5))[1][0].tolist(),
+        black_frame_rejected=True,
+        raw_black_frame_presence=model.raw(black)[1][0].tolist(),
     )
     print(json.dumps(report))
     (path.parent / "probe.json").write_text(json.dumps(report, indent=2))

@@ -8,11 +8,12 @@ import torch
 
 from .adaptive_env import SCALE
 from .pack05 import Detector
-from .pack05_views import Pair, PhotoViews
+from .pack05_views import CaptureObjects, Pair, PhotoViews, station_layout
 from .train_skill import load, save
 
 
-def examples(layout, n, seed):
+def examples(layout, n, seed, *, photos=False):
+    crops = CaptureObjects(layout) if photos else None
     task = Pair(layout)
     task.pretraining = True
     rows = []
@@ -32,13 +33,16 @@ def examples(layout, n, seed):
                 flags[i % 8] = False
             elif i % 8 == 3:
                 flags[:] = False
+            use_photo = photos and (i // 8) % 3 == 0
             for j, name in enumerate(("maroon", "orange", "carton")):
-                if not flags[j]:
+                if use_photo or not flags[j]:
                     model.geom_group[model.geom_bodyid == model.body(name).id] = 3
             try:
                 top = view.capture(task, top_only=True)
             finally:
                 model.geom_group[:] = groups
+            if use_photo:
+                top = crops.paste(top, task, flags)
             rows.append((top, task.observe_policy()["pose"], flags))
     finally:
         if view:
@@ -79,16 +83,18 @@ def main():
     expert = load(a.teacher)
     if not expert["config"].get("pack04") or expert["config"]["role"] != "teacher":
         raise ValueError("Expected the trained Pack04 teacher")
-    layout = dict(expert["config"]["layout"], pack05=True)
+    layout = station_layout(expert["config"]["layout"])
     path = a.run / "perception.pt"
     if (a.run / "perception.done").exists() and path.exists():
+        if load(path)["layout"] != layout:
+            raise ValueError("Calibration changed. Use a fresh RUN_DIR.")
         return
     torch.manual_seed(50)
     net = Detector(layout).to(a.device)
     opt = torch.optim.AdamW(net.parameters(), lr=0.001)
     best = float("inf")
     print("Rendering perception training set", a.samples, flush=True)
-    train = examples(layout, a.samples, 1 << 90)
+    train = examples(layout, a.samples, 1 << 90, photos=True)
     val = examples(layout, a.validation, 2 << 90)
     for epoch in range(a.epochs):
         for ids in torch.randperm(a.samples).split(16):

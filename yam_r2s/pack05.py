@@ -47,6 +47,14 @@ class Detector(nn.Module):
         self.absent = nn.Parameter(torch.full((3,), 9.0))
 
     def forward(self, top):
+        # Inputs are normalized RGB [-0.5, 0.5]. Refuse blank/stuck frames
+        # before the controller can treat an arbitrary heatmap as geometry.
+        if not torch.isfinite(top).all() or (top.std(dim=(-2, -1)).amax(1) < 0.015).any():
+            raise ValueError("Invalid or flat overhead frame")
+        return self.raw(top)
+
+    def raw(self, top):
+        """Ungated logits for detector diagnostics only."""
         logits = self.net(top).flatten(2)
         scores = torch.cat((logits, self.absent[None, :, None].expand(len(top), -1, -1)), 2)
         prob = logits.softmax(2)

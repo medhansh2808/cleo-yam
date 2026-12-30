@@ -5,7 +5,7 @@ cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 source activate.sh
 export OMP_NUM_THREADS="${OMP_NUM_THREADS:-2}"
 export LP_NUM_THREADS="${LP_NUM_THREADS:-2}"
-run="${RUN_DIR:-runs/pack05-student}"
+run="${RUN_DIR:-runs/pack05-calibrated}"
 teacher="${TEACHER:-runs/pack04/best.pt}"
 device="${DEVICE:-cuda}"
 mkdir -p "$run"

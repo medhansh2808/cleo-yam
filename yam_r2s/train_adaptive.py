@@ -194,7 +194,9 @@ def configuration(a):
             teacher_update=expert["update"],
         )
         if a.pack05:
-            cfg["layout"] = dict(cfg["layout"], pack05=True)
+            from .pack05_views import station_layout
+
+            cfg["layout"] = station_layout(cfg["layout"])
         save(a.run / "teacher.pt", expert)
     else:
         cfg["layout"] = json.loads(
@@ -304,6 +306,11 @@ def train(a, device):
         raise ValueError("Use a separate run directory for Pack04")
     if cfg["role"] != a.role:
         raise ValueError("Run belongs to another training stage")
+    if a.pack05:
+        from .pack05_views import station_layout
+
+        if cfg["layout"] != station_layout(cfg["layout"]):
+            raise ValueError("Station changed. Use a fresh RUN_DIR.")
     vision = cfg["role"] == "student"
     total = cfg["bc"] + cfg["dagger"] + cfg["rl"] if vision else cfg["updates"]
     torch.manual_seed(cfg["seed"])

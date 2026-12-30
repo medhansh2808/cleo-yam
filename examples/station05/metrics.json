@@ -1,0 +1,25 @@
+{
+  "table_holdout_median_abs_mm": 2.434156193700465,
+  "original_rim_rms_px": 3.155921157253183,
+  "current_rim_rms_px": 2.680878822577642,
+  "left": {
+    "base_delta_mm": [
+      16.373166847844004,
+      -17.286807036875725
+    ],
+    "wrist_holdout_before_px": 27.08590749997593,
+    "wrist_holdout_after_px": 14.59158618991746,
+    "outline_holdout_before_px": 8.039929705969778,
+    "outline_holdout_after_px": 2.5717597909771635
+  },
+  "right": {
+    "base_delta_mm": [
+      13.067845268758312,
+      -10.845846929692378
+    ],
+    "wrist_holdout_before_px": 17.443766975417404,
+    "wrist_holdout_after_px": 12.676355325125618,
+    "outline_holdout_before_px": 4.536426420622644,
+    "outline_holdout_after_px": 2.30674541648229
+  }
+}

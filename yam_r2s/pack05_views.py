@@ -1,5 +1,6 @@
 """Two-target scene and photo-textured RGB observations for Pack05."""
 
+import json
 from pathlib import Path
 
 import cv2
@@ -10,6 +11,13 @@ from .adaptive_env import AdaptivePacking
 from .adaptive_views import Views
 
 ATLAS = Path(__file__).resolve().parents[1] / "examples" / "pack05-textures.png"
+
+
+def station_layout(teacher):
+    layout = json.loads((ATLAS.parent / "station05/station.json").read_text())
+    if layout["profiles"] != teacher["profiles"] or layout["q"] != teacher["q"]:
+        raise ValueError("Teacher uses different start or camera profiles")
+    return layout
 
 
 def make_atlas(empty, occupied):
@@ -39,6 +47,11 @@ def make_atlas(empty, occupied):
 
 class Pair(AdaptivePacking):
     def _jitter(self, seed, jitter):
+        if "wrist_mounts" in self.layout:
+            self.start[1:3, :2] = sample_xy(self.layout, seed, self.span)
+            if self.vary_box:
+                self.start[4, :2] += np.random.default_rng([seed, 88]).uniform(-0.025, 0.025, 2)
+            return
         rng = np.random.default_rng(seed)
         span = self.span
         self.start[1:3, :2] += rng.uniform(-span, span, (2, 2))
@@ -143,3 +156,48 @@ class PhotoViews(Views):
             )
         self.masks = np.array(masks)
         return np.vstack([frames[0], np.hstack(frames[1:])])
+
+
+def sample_xy(layout, seed, span):
+    """Cover the two recorded setups, respecting the modeled tabletop."""
+    rng = np.random.default_rng(seed)
+    current = np.asarray(layout["bottle_xy_m"])[1:3]
+    previous = np.asarray(layout["previous_xy_m"])
+    # Independent offsets between the earlier and current locations. Reserve
+    # a fraction of episodes for the latest setup, close to the far table edge.
+    if rng.random() < 0.35:
+        previous = current
+    low = np.minimum(current, previous) - span
+    high = np.maximum(current, previous) + span
+    high[:, 0] = np.minimum(high[:, 0], 0.561 - np.array([0.040, 0.038]))
+    if np.any(low >= high):
+        raise ValueError("Unreachable bottle sampling bounds")
+    return rng.uniform(low, high)
+
+
+class CaptureObjects:
+    """Static detector supervision only. Translate each masked crop by projected XY change."""
+
+    def __init__(self, layout):
+        self.layout = layout
+        tiles = cv2.imread(str(ATLAS.parent / "station05/objects.png"), cv2.IMREAD_UNCHANGED)
+        self.tiles = np.split(tiles[:, :, [2, 1, 0, 3]], 3, axis=1)
+        self.source = self.project(np.array([*layout["bottle_xy_m"][1:3], layout["bin_xy_m"]]))
+
+    def project(self, xy):
+        T = np.array(self.layout["top_pose"])
+        K = np.array(self.layout["profiles"]["top"]["K"])
+        p = (np.c_[xy, [0.125, 0.125, 0.065]] - T[:3, 3]) @ T[:3, :3] @ K.T
+        return p[:, :2] / p[:, 2:] / 2
+
+    def paste(self, background, task, flags):
+        shift = self.project(task.start[[1, 2, 4], :2]) - self.source
+        origins = np.array([[48, 0], [248, 0], [144, 8]])
+        for tile, offset, visible in zip(self.tiles, shift + origins, flags, strict=True):
+            if not visible:
+                continue
+            layer = cv2.warpAffine(tile, np.column_stack([np.eye(2), offset]), (320, 240))
+            alpha = layer[:, :, 3:] / 255.0
+            # RGB is premultiplied by the hand mask before downsampling.
+            background[:] = np.clip(layer[:, :, :3] + background * (1 - alpha), 0, 255)
+        return background

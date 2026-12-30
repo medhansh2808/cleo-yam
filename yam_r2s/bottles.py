@@ -173,6 +173,7 @@ def build_xml(layout, profiles=PROFILES, case=None):
         mounts[side + "_wrist"] = np.linalg.inv(
             body_pose(chain.data, side + "_gripper")
         ) @ body_pose(chain.data, side + "_camera")
+    mounts.update(layout.get("wrist_mounts", {}))
     table_pose = np.eye(4)
     table_pose[:3, 3] = [0.161, -0.017, -0.010]
     table = dict(T=table_pose, size=[0.8, 1.6, 0.02], rgb=[0.68, 0.71, 0.66])
